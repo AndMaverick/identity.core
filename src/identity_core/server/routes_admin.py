@@ -642,15 +642,16 @@ def op_org_create(ctx: Ctx) -> Any:
     """Create an organization and, optionally, its first administrator (the bootstrap is an operator act and is audited as such)."""
     ctx.only("slug", "name", "parent_id", "admin")
     core = ctx.core
-    org = core.orgs.create(ctx.field("slug", str), ctx.field("name", str), parent_id=ctx.field("parent_id", str, required=False), actor="operator")
     admin = ctx.field("admin", dict, required=False)
-    out: dict[str, Any] = {"organization": org}
-    if admin is not None:
-        if set(admin) - {"username", "password", "email"}:
-            raise ValidationError("admin accepts username, password and email")
-        u = core.principals.create_user(org["id"], admin.get("username"), password=admin.get("password"), email=admin.get("email"), actor="operator")  # type: ignore[arg-type]
-        core.authz_repo.assign_role(org["id"], u["id"], "org_admin", actor="operator", approved=ApprovalGrant("operator-bootstrap"))
-        out["admin"] = u
+    if admin is not None and set(admin) - {"username", "password", "email"}:
+        raise ValidationError("admin accepts username, password and email")
+    with core.db.tx():  # one transaction: a rejected administrator must not leave a half-created organization behind
+        org = core.orgs.create(ctx.field("slug", str), ctx.field("name", str), parent_id=ctx.field("parent_id", str, required=False), actor="operator")
+        out: dict[str, Any] = {"organization": org}
+        if admin is not None:
+            u = core.principals.create_user(org["id"], admin.get("username"), password=admin.get("password"), email=admin.get("email"), actor="operator")  # type: ignore[arg-type]
+            core.authz_repo.assign_role(org["id"], u["id"], "org_admin", actor="operator", approved=ApprovalGrant("operator-bootstrap"))
+            out["admin"] = u
     return 201, out
 
 

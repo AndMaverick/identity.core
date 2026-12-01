@@ -238,6 +238,11 @@ def migrate(db: Database, *, target: int | None = None) -> int:
     return current
 
 
+def latest_version() -> int:
+    """The newest schema version this release knows."""
+    return max(v for v, _, _ in _migration_files())
+
+
 def schema_version(db: Database) -> int:
     try:
         row = db.one("SELECT MAX(version) AS v FROM schema_migrations")

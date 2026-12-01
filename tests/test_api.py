@@ -722,3 +722,11 @@ def test_unhandled_and_client_errors_are_logged_at_the_right_level(acme):
     api, org, tok = acme
     api.c.get("/nope")
     assert api.logs()[-1]["level"] == "info" and api.logs()[-1]["status"] == 404
+
+
+def test_failed_admin_bootstrap_leaves_no_half_created_organization(api):
+    r = api.operator("POST", "/v1/operator/orgs", {"slug": "half", "name": "Half", "admin": {"username": "root", "password": "short"}})
+    assert r.status == 400
+    assert api.operator("GET", "/v1/operator/orgs/half").status == 404
+    again = api.operator("POST", "/v1/operator/orgs", {"slug": "half", "name": "Half", "admin": {"username": "root", "password": STRONG}})
+    assert again.status == 201
