@@ -1,0 +1,69 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "identity-core"
+version = "0.1.0"
+description = "Enterprise identity, authentication and authorization platform"
+readme = "README.md"
+requires-python = ">=3.13"
+license = { text = "Proprietary. Copyright (c) 2026 AndMaverick LLC. All rights reserved." }
+dependencies = [
+  "argon2-cffi>=25.1,<26",
+  "cryptography>=46,<51",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=9,<10",
+  "pytest-cov>=7,<8",
+  "hypothesis>=6.150,<7",
+  "coverage>=7.10,<8",
+  "bandit>=1.9,<2",
+  "pip-audit>=2.9,<3",
+  "mypy>=2,<3",
+  "ruff>=0.15,<1",
+]
+
+[project.scripts]
+identity-core = "identity_core.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+identity_core = ["migrations/*.sql", "py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q -p no:cacheprovider"
+markers = [
+  "slow: long-running tests (fuzz, concurrency)",
+]
+
+[tool.coverage.run]
+branch = true
+source = ["identity_core"]
+parallel = false
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+exclude_also = [
+  "if TYPE_CHECKING:",
+  "raise NotImplementedError",
+  "\\.\\.\\.$",
+]
+
+[tool.ruff]
+line-length = 110
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "S", "UP", "I"]
+ignore = ["S101", "E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S", "B"]
+"bench/*" = ["S"]
