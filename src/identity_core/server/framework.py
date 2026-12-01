@@ -189,6 +189,21 @@ class Ctx:
         self.basic: tuple[str, str] | None = None
         self.log_extra: dict[str, Any] = {}
 
+    @property
+    def org(self) -> str:
+        """The organization this request is bound to (the caller's own, or the SCIM credential's). Handlers of
+        routes with authentication class `bearer` or `scim` may rely on it; it is never taken from the URL alone."""
+        if self.org_id is None:
+            raise AssertionError("internal invariant violated")
+        return self.org_id
+
+    @property
+    def actor(self) -> str:
+        """The authenticated principal id of a bearer-authenticated request."""
+        if self.who is None:
+            raise AssertionError("internal invariant violated")
+        return self.who.principal_id
+
     # ---- authorization
     def require(self, action: str) -> None:
         """Check the caller may perform `action` on their own organization. Raises PermissionDenied (403)."""

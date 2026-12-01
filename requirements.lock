@@ -1,0 +1,7 @@
+# Exact versions resolved in the development environment by tools/gen_sbom.py. Versions only: no hashes are recorded.
+argon2-cffi==25.1.0
+argon2-cffi-bindings==26.2.0
+cffi==2.1.1
+cryptography==50.0.2
+pycparser==3.12
+typing-extensions==4.16.0
