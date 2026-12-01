@@ -8,6 +8,7 @@ from .admin.approvals import ApprovalService
 from .audit import AuditLog
 from .authn.login import AuthService
 from .authn.mfa import MfaService
+from .authn.oauth import OAuthService
 from .authn.passwords import PasswordParams, PasswordPolicy, PasswordService
 from .authn.recovery import Outbox, RecoveryService
 from .authn.throttle import Throttle
@@ -56,6 +57,7 @@ class Core:
         self.mfa = MfaService(self)
         self.auth = AuthService(self)
         self.recovery = RecoveryService(self)
+        self.oauth = OAuthService(self)
         self.authz_repo = AuthzRepo(self)
         self.authorizer = Authorizer(self, cache_size=cache_size)
         self.approvals = ApprovalService(self)
