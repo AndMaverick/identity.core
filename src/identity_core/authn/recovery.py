@@ -9,7 +9,7 @@ bypass the second factor. MFA loss goes through an administrator approval workfl
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from ..errors import AccountLocked, InvalidCredentials, NotFound, StateError
 from ..util import consteq, new_id, norm_name, random_secret, split_token
@@ -37,7 +37,8 @@ class Outbox:
         """Return and delete pending notifications (at-most-once hand-off to the delivery worker)."""
         out = []
         with self.core.db.tx() as tx:
-            sql, params = "SELECT * FROM notifications", []
+            sql = "SELECT * FROM notifications"
+            params: list[Any] = []
             if org_id:
                 sql += " WHERE org_id=?"
                 params.append(org_id)
@@ -50,7 +51,7 @@ class Outbox:
         return out
 
     def pending(self) -> int:
-        return self.core.db.one("SELECT COUNT(*) AS n FROM notifications")["n"]
+        return self.core.db.agg("SELECT COUNT(*) AS n FROM notifications")["n"]
 
 
 class RecoveryService:
@@ -88,7 +89,7 @@ class RecoveryService:
             if prow is None or prow["state"] not in ("active", "locked", "suspended") or not core.orgs.is_operational(prow["org_id"], tx):
                 core.vault.mac("recovery", "equalise-work")
                 return None
-            active = tx.one("SELECT COUNT(*) AS n FROM recovery_requests WHERE principal_id=? AND used_at IS NULL AND expires_at>?",
+            active = tx.agg("SELECT COUNT(*) AS n FROM recovery_requests WHERE principal_id=? AND used_at IS NULL AND expires_at>?",
                             (prow["id"], core.clock.now()))["n"]
             if active >= MAX_ACTIVE_REQUESTS or prow["state"] == "suspended":
                 return None

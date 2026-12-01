@@ -89,7 +89,8 @@ class ApprovalService:
 
     def list(self, org_id: str, *, state: str | None = None, limit: int = 100) -> list[dict]:
         with self.core.db.snapshot() as tx:
-            sql, params = "SELECT * FROM approvals WHERE org_id=?", [org_id]
+            sql = "SELECT * FROM approvals WHERE org_id=?"
+            params: list[Any] = [org_id]
             if state:
                 sql += " AND state=?"
                 params.append(state)
@@ -145,7 +146,7 @@ class ApprovalService:
                     tx.execute("UPDATE approvals SET state='rejected', decided_at=? WHERE id=?", (now, rid))
                     result = "rejected"
                 else:
-                    n = tx.one("SELECT COUNT(*) AS n FROM approval_votes WHERE approval_id=? AND decision='approve'", (rid,))["n"]
+                    n = tx.agg("SELECT COUNT(*) AS n FROM approval_votes WHERE approval_id=? AND decision='approve'", (rid,))["n"]
                     if n >= row["required"]:
                         self._execute(tx, row)
                         result = "executed"

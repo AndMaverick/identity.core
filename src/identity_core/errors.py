@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 
 class IdentityError(Exception):
     code = "error"
@@ -14,7 +16,7 @@ class IdentityError(Exception):
         self.details = details or {}
 
     def to_dict(self) -> dict:
-        out = {"error": self.code, "message": str(self)}
+        out: dict[str, Any] = {"error": self.code, "message": str(self)}
         if self.details:
             out["details"] = self.details
         return out

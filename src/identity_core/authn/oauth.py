@@ -246,12 +246,12 @@ class OAuthService:
         access, _ = core.tokens.issue_access(row, session_id=None, scope=" ".join(scopes), amr=["client_secret"], client_id=svc["id"])
         with core.db.tx() as tx:
             core.audit.record(tx, svc["org_id"], svc["id"], "oauth.client_credentials", svc["id"], {"scope": scopes})
-        return {"access_token": access, "token_type": "Bearer", "expires_in": core.settings.access_ttl, "scope": " ".join(scopes)}
+        return {"access_token": access, "token_type": "Bearer", "expires_in": core.settings.access_ttl, "scope": " ".join(scopes)}  # nosec B105
 
     def _code_grant(self, params: dict, cid: Any, secret: Any, ip: str | None) -> dict:
         core = self.core
         code, redirect_uri, verifier = params.get("code"), params.get("redirect_uri"), params.get("code_verifier")
-        if not all(isinstance(x, str) for x in (code, redirect_uri, verifier)):
+        if not (isinstance(code, str) and isinstance(redirect_uri, str) and isinstance(verifier, str)):
             raise OAuthError("invalid_request", "code, redirect_uri and code_verifier are required")
         if not VERIFIER_RE.match(verifier):
             raise OAuthError("invalid_request", "malformed code_verifier")
@@ -280,7 +280,7 @@ class OAuthService:
                 tx.execute("UPDATE auth_codes SET used_at=? WHERE code_id=?", (now, code_id))  # a wrong verifier burns the code
                 failure = OAuthError("invalid_grant", "PKCE verification failed")
             else:
-                parent = tx.one("SELECT * FROM sessions WHERE id=?", (row["session_id"],))
+                parent = tx.agg("SELECT * FROM sessions WHERE id=?", (row["session_id"],))
                 prow = core.principals.row(row["principal_id"], tx)
                 if core.sessions.get_active(tx, row["session_id"]) is None or prow["state"] != "active":
                     failure = OAuthError("invalid_grant", "the authorizing session is no longer active")
@@ -301,7 +301,8 @@ class OAuthService:
                     core.audit.record(tx, prow["org_id"], prow["id"], "oauth.code_exchange", client["client_id"], {"scope": row["scope"]})
         if failure:
             raise failure
-        assert result is not None
+        if result is None:
+            raise AssertionError("internal invariant violated")
         return result
 
     def _refresh_grant(self, params: dict, cid: Any, secret: Any, ip: str | None) -> dict:

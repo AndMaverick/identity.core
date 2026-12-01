@@ -225,7 +225,7 @@ class Checker:
                     continue
                 try:
                     split_ref(t["subject"])
-                except Exception:
+                except Exception:  # noqa: S112 (a malformed reference cannot match; skipping is the specified behaviour)  # nosec B112
                     continue
                 sub = self.check(t["subject"], node.computed, depth + 1)
                 if sub is not None:
@@ -294,7 +294,7 @@ def expand(reader, org_id: str, get_ns, obj: str, relation: str, *, max_depth: i
             for t in tuples(obj, n.tupleset):
                 try:
                     split_ref(t["subject"])
-                except Exception:
+                except Exception:  # noqa: S112 (a malformed reference cannot match; skipping is the specified behaviour)  # nosec B112
                     continue
                 kids.append(expand(reader, org_id, get_ns, t["subject"], n.computed, max_depth=max_depth, _path=path, _budget=budget))
             return {"op": "tupleset", "via": n.tupleset, "children": kids}

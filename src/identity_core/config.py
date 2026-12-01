@@ -111,7 +111,7 @@ class Settings:
             raw = Path(path).read_bytes()
             data = tomllib.loads(raw.decode()) if str(path).endswith(".toml") else json.loads(raw)
         known = {f.name: f for f in fields(cls)}
-        for name, f in known.items():
+        for name in known:
             val = env.get("IDENTITY_CORE_" + name.upper())
             if val is not None:
                 data[name] = val

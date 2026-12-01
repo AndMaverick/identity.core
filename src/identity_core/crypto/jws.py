@@ -53,14 +53,14 @@ def alg_for_key(key: Any) -> str:
 def public_jwk(key: Any, *, kid: str | None = None, use: str = "sig") -> dict:
     pub = key.public_key() if hasattr(key, "public_key") else key
     if isinstance(pub, ec.EllipticCurvePublicKey):
-        n = pub.public_numbers()
-        jwk = {"kty": "EC", "crv": "P-256", "x": b64u_encode(n.x.to_bytes(32, "big")), "y": b64u_encode(n.y.to_bytes(32, "big"))}
+        ec_n = pub.public_numbers()
+        jwk = {"kty": "EC", "crv": "P-256", "x": b64u_encode(ec_n.x.to_bytes(32, "big")), "y": b64u_encode(ec_n.y.to_bytes(32, "big"))}
     elif isinstance(pub, ed25519.Ed25519PublicKey):
         raw = pub.public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
         jwk = {"kty": "OKP", "crv": "Ed25519", "x": b64u_encode(raw)}
     elif isinstance(pub, rsa.RSAPublicKey):
-        n = pub.public_numbers()
-        jwk = {"kty": "RSA", "n": b64u_encode(_int_bytes(n.n)), "e": b64u_encode(_int_bytes(n.e))}
+        rsa_n = pub.public_numbers()
+        jwk = {"kty": "RSA", "n": b64u_encode(_int_bytes(rsa_n.n)), "e": b64u_encode(_int_bytes(rsa_n.e))}
     else:
         raise ValueError("unsupported key type")
     if kid:
@@ -77,7 +77,7 @@ def _int_bytes(i: int) -> bytes:
 def jwk_thumbprint(jwk: dict) -> str:
     """RFC 7638: SHA-256 over the canonical JSON of the required members in lexicographic order."""
     kty = jwk.get("kty")
-    members = {"EC": ("crv", "kty", "x", "y"), "OKP": ("crv", "kty", "x"), "RSA": ("e", "kty", "n")}.get(kty)
+    members = {"EC": ("crv", "kty", "x", "y"), "OKP": ("crv", "kty", "x"), "RSA": ("e", "kty", "n")}.get(kty) if isinstance(kty, str) else None
     if members is None:
         raise ValueError("unsupported kty")
     doc = {m: jwk[m] for m in members}
@@ -204,13 +204,13 @@ def verify(parsed: ParsedJWS, key: PublicKey, expected_alg: str) -> None:
                 raise TokenError("bad_signature")
             r = int.from_bytes(parsed.signature[:32], "big")
             s = int.from_bytes(parsed.signature[32:], "big")
-            key.verify(encode_dss_signature(r, s), parsed.signing_input, ec.ECDSA(hashes.SHA256()))  # type: ignore[union-attr,call-arg]
+            key.verify(encode_dss_signature(r, s), parsed.signing_input, ec.ECDSA(hashes.SHA256()))  # type: ignore[union-attr,call-arg,arg-type]
         elif expected_alg == "EdDSA":
             if len(parsed.signature) != 64:
                 raise TokenError("bad_signature")
             key.verify(parsed.signature, parsed.signing_input)  # type: ignore[call-arg]
         elif expected_alg == "RS256":
-            key.verify(parsed.signature, parsed.signing_input, padding.PKCS1v15(), hashes.SHA256())  # type: ignore[union-attr,call-arg]
+            key.verify(parsed.signature, parsed.signing_input, padding.PKCS1v15(), hashes.SHA256())  # type: ignore[union-attr,call-arg,arg-type]
         else:  # pragma: no cover
             raise TokenError("alg_not_allowed")
     except InvalidSignature as exc:

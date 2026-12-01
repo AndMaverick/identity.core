@@ -22,9 +22,9 @@ def readyz(ctx: Ctx) -> Any:
     core = ctx.core
     checks = {"core": core.ready, "database": False, "signing_key": False}
     try:
-        checks["database"] = core.db.one("SELECT 1 AS x")["x"] == 1
+        checks["database"] = core.db.agg("SELECT 1 AS x")["x"] == 1
         checks["signing_key"] = bool(core.keyring.signing_key())
-    except Exception:  # noqa: S110  (readiness reports failure, it does not raise)
+    except Exception:  # noqa: S110  (readiness reports failure, it does not raise)  # nosec B110
         pass
     ready = all(checks.values()) and not ctx.core.draining
     return (200 if ready else 503), {"status": "ready" if ready else "not_ready", "checks": checks}
@@ -78,7 +78,8 @@ def refresh(ctx: Ctx) -> Any:
 @R.add("POST", "/v1/auth/logout")
 def logout(ctx: Ctx) -> Any:
     who = ctx.who
-    assert who is not None
+    if who is None:
+        raise AssertionError("internal invariant violated")
     if who.session_id:
         ctx.core.auth.logout(who.session_id, actor=who.principal_id)
     return 204, None
@@ -104,7 +105,8 @@ def authorize(ctx: Ctx) -> Any:
     """The caller is an authenticated user (bearer token from the login API); this server ships no login page.
     A hosting application calls this and follows the redirect. `Accept: application/json` returns it as data."""
     who, q = ctx.who, ctx.req
-    assert who is not None
+    if who is None:
+        raise AssertionError("internal invariant violated")
     allowed = {"client_id", "redirect_uri", "response_type", "scope", "state", "code_challenge", "code_challenge_method", "nonce"}
     extra = set(q.query) - allowed
     if extra:
@@ -144,7 +146,8 @@ def introspect(ctx: Ctx) -> Any:
 
 @R.add("GET", "/v1/oauth/userinfo")
 def userinfo(ctx: Ctx) -> Any:
-    assert ctx.who is not None
+    if ctx.who is None:
+        raise AssertionError("internal invariant violated")
     return ctx.core.oauth.userinfo(ctx.who)
 
 

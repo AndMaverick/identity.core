@@ -16,7 +16,8 @@ def _base(ctx: Ctx) -> str:
 
 
 def _actor(ctx: Ctx) -> str:
-    assert ctx.scim is not None
+    if ctx.scim is None:
+        raise AssertionError("internal invariant violated")
     return f"scim:{ctx.scim['token_id']}"
 
 
@@ -61,7 +62,8 @@ def users_list(ctx: Ctx) -> Any:
 
 @R.add("POST", S + "/Users", auth="scim", limit="scim", body="json", scim=True)
 def users_create(ctx: Ctx) -> Any:
-    assert ctx.scim is not None
+    if ctx.scim is None:
+        raise AssertionError("internal invariant violated")
     return _doc(ctx, 201, ctx.core.scim.user_create(ctx.org_id, ctx.body, provider=ctx.scim["provider"], actor=_actor(ctx), base=_base(ctx)))  # type: ignore[arg-type]
 
 

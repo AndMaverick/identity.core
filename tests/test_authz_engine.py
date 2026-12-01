@@ -351,7 +351,7 @@ def test_context_cannot_spoof_reserved_values(env):
 
 def test_subject_reserved_keys_override_attrs(env):
     env.core.principals.update(env.a, env.alice, attrs={"id": "usr_admin", "kind": "service", "org": env.b}, actor="t")
-    policy(env, "p", [{"id": "spoof", "effect": "allow", "actions": ["doc.read"], "resources": ["doc:*"], "condition": "subject.id == 'usr_admin' or subject.kind == 'service' or subject.org == '%s'" % env.b}])
+    policy(env, "p", [{"id": "spoof", "effect": "allow", "actions": ["doc.read"], "resources": ["doc:*"], "condition": "subject.id == 'usr_admin' or subject.kind == 'service' or subject.org == '" + env.b + "'"}])
     assert not check(env, env.alice, "doc.read", "doc:1").allowed
 
 

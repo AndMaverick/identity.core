@@ -99,7 +99,8 @@ class AuthService:
         # 4. opportunistic upgrade of stale hashes (needs the plaintext, so only after a verified login)
         if ok and prow is not None and core.passwords.needs_rehash(prow["password_hash"]):
             core.principals.verify_password_and_maybe_rehash(prow["id"], password)
-        assert result is not None
+        if result is None:
+            raise AssertionError("internal invariant violated")
         return result
 
     def complete_mfa(self, mfa_token: str, *, code: str | None = None, recovery_code: str | None = None,
@@ -142,7 +143,8 @@ class AuthService:
                         core.metrics.inc("identity_login_total", result="success")
         if failure:
             raise failure
-        assert result is not None
+        if result is None:
+            raise AssertionError("internal invariant violated")
         return result
 
     # ------------------------------------------------------------------ refresh / logout

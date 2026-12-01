@@ -14,7 +14,7 @@ from identity_core.authn.totp import totp
 from identity_core.clock import FakeClock
 from identity_core.core import Core
 from identity_core.server.app import App
-from identity_core.server.framework import JsonLogger, RateLimiter, Request
+from identity_core.server.framework import JsonLogger, RateLimiter
 from identity_core.vault import KeyVault
 from tests.conftest import STRONG, make_settings
 from tests.support.http import Client

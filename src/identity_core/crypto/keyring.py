@@ -157,7 +157,7 @@ class KeyRing:
                 if rec.state == "active":
                     key = self._priv.get(rec.kid)
                     if key is None:
-                        row = self.db.one("SELECT private_sealed FROM signing_keys WHERE kid=?", (rec.kid,))
+                        row = self.db.agg("SELECT private_sealed FROM signing_keys WHERE kid=?", (rec.kid,))
                         pem = self.vault.open("signing-key", bytes(row["private_sealed"]), aad=rec.kid.encode())
                         key = jws.private_key_from_pem(pem)
                         self._priv[rec.kid] = key

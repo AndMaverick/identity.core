@@ -15,8 +15,6 @@ and every row read is filtered by that organization. There is no cross-organizat
 from __future__ import annotations
 
 import base64
-import hashlib
-import hmac
 import json
 import time
 from dataclasses import dataclass, field, replace
@@ -123,7 +121,7 @@ class Evaluator:
         return lambda org, name: rd.namespace(org, name)
 
     def evaluate(self, rd: Reader, req: Request, *, depth: int = 0, visited: frozenset = frozenset(), chained: bool = False) -> Decision:
-        base = dict(org_id=req.org_id, subject=req.subject, action=req.action, resource=req.resource)
+        base: dict[str, Any] = {"org_id": req.org_id, "subject": req.subject, "action": req.action, "resource": req.resource}
         # -- request shape
         try:
             check_action(req.action)
@@ -340,7 +338,7 @@ class Authorizer:
             with self.core.db.tx() as tx:
                 self.core.events.emit(tx, req.org_id, "cross_tenant_attempt", principal_id=req.subject,
                                       detail={"action": req.action, "resource": req.resource})
-        except Exception:  # noqa: S110 (reporting must never alter the decision)
+        except Exception:  # noqa: S110 (reporting must never alter the decision)  # nosec B110
             pass
 
     def check_many(self, org_id: str, queries: list[dict], *, at_least: str | None = None) -> list[Decision]:

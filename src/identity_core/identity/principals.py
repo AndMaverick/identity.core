@@ -63,7 +63,8 @@ class PrincipalService:
         return public(row) if row else None
 
     def list(self, org_id: str, *, kind: str | None = None, state: str | None = None, after: str = "", limit: int = 100) -> list[dict]:
-        sql, params = "SELECT * FROM principals WHERE org_id=? AND id>?", [org_id, after]
+        sql = "SELECT * FROM principals WHERE org_id=? AND id>?"
+        params: list[Any] = [org_id, after]
         if kind:
             sql += " AND kind=?"
             params.append(kind)
@@ -181,7 +182,7 @@ class PrincipalService:
             stored = srow["secret_mac"] if srow else core.vault.mac("service-secret", "no-such-secret")
             good = consteq(stored, mac) and srow is not None and prow is not None and prow["kind"] == "service"
             now = core.clock.now()
-            if good and (srow["revoked_at"] is not None or (srow["expires_at"] is not None and srow["expires_at"] <= now)):
+            if good and srow is not None and (srow["revoked_at"] is not None or (srow["expires_at"] is not None and srow["expires_at"] <= now)):
                 good = False
             if good and (prow["state"] != "active" or not core.orgs.is_operational(prow["org_id"], tx)):
                 outcome = "inactive"
@@ -292,7 +293,7 @@ class PrincipalService:
             ("~deleted~" + pid, pid),
         )
         for table in ("mfa_totp", "recovery_codes", "federation_links"):
-            tx.execute(f"DELETE FROM {table} WHERE principal_id=?", (pid,))
+            tx.execute(f"DELETE FROM {table} WHERE principal_id=?", (pid,))  # noqa: S608 (static fragments only: columns come from an allowlist, values are bound parameters)  # nosec B608
         tx.execute("UPDATE service_secrets SET revoked_at=? WHERE principal_id=? AND revoked_at IS NULL", (self.core.clock.now(), pid))
         self.core.groups.remove_member_everywhere(tx, org_id, pid)
         self.core.authz_repo.purge_subject(tx, org_id, pid)

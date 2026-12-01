@@ -94,7 +94,7 @@ class MfaService:
             return codes
 
     def remaining_recovery_codes(self, pid: str) -> int:
-        return self.core.db.one("SELECT COUNT(*) AS n FROM recovery_codes WHERE principal_id=? AND used_at IS NULL", (pid,))["n"]
+        return self.core.db.agg("SELECT COUNT(*) AS n FROM recovery_codes WHERE principal_id=? AND used_at IS NULL", (pid,))["n"]
 
     def verify_second_factor(self, tx, org_id: str, pid: str, *, code: str | None, recovery_code: str | None,
                              ip: str | None = None) -> str | None:

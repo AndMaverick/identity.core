@@ -246,7 +246,8 @@ class AuthzRepo:
             self.core.changes.record(tx, org_id, keys)
 
     def list_resources(self, org_id: str, *, parent_ref: str | None = None, limit: int = 200) -> list[dict]:
-        sql, params = "SELECT * FROM resources WHERE org_id=?", [org_id]
+        sql = "SELECT * FROM resources WHERE org_id=?"
+        params: list[Any] = [org_id]
         if parent_ref is not None:
             sql += " AND parent_ref=?"
             params.append(parent_ref)
@@ -329,7 +330,8 @@ class AuthzRepo:
         return obj, rel, subj, srel
 
     def list_tuples(self, org_id: str, *, obj: str | None = None, limit: int = 500) -> list[dict]:
-        sql, params = "SELECT * FROM tuples WHERE org_id=?", [org_id]
+        sql = "SELECT * FROM tuples WHERE org_id=?"
+        params: list[Any] = [org_id]
         if obj:
             sql += " AND obj=?"
             params.append(obj)
@@ -371,7 +373,7 @@ class AuthzRepo:
         h = pol.doc_hash(doc)
         with self.core.db.tx() as tx:
             self._org_active(tx, org_id)
-            cur = tx.one("SELECT COALESCE(MAX(version),0) AS v FROM policy_sets WHERE org_id=? AND name=?", (org_id, name))["v"]
+            cur = tx.agg("SELECT COALESCE(MAX(version),0) AS v FROM policy_sets WHERE org_id=? AND name=?", (org_id, name))["v"]
             tx.execute("INSERT INTO policy_sets(org_id,name,version,schema_version,doc,doc_hash,note,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?)",
                        (org_id, name, cur + 1, pol.CURRENT_SCHEMA, json.dumps(doc, sort_keys=True), h, note, actor, self.core.clock.now()))
             self._audit(tx, org_id, actor, "policy.put", f"{name}@{cur + 1}", {"hash": h})
@@ -384,7 +386,7 @@ class AuthzRepo:
             raise ValidationError("only schema_version 1 documents can be stored as legacy")
         pol.migrate_document(doc)  # must be migratable
         with self.core.db.tx() as tx:
-            cur = tx.one("SELECT COALESCE(MAX(version),0) AS v FROM policy_sets WHERE org_id=? AND name=?", (org_id, name))["v"]
+            cur = tx.agg("SELECT COALESCE(MAX(version),0) AS v FROM policy_sets WHERE org_id=? AND name=?", (org_id, name))["v"]
             tx.execute("INSERT INTO policy_sets(org_id,name,version,schema_version,doc,doc_hash,note,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?)",
                        (org_id, name, cur + 1, 1, json.dumps(doc, sort_keys=True), pol.doc_hash(doc), note, actor, self.core.clock.now()))
             self._audit(tx, org_id, actor, "policy.put_legacy", f"{name}@{cur + 1}", {})
@@ -460,7 +462,7 @@ class AuthzRepo:
             a = tx.one("SELECT version FROM policy_active WHERE org_id=? AND name=?", (org_id, name))
             if a is None:
                 raise NotFound("policy set is not active")
-            prev = tx.one("SELECT MAX(version) AS v FROM policy_sets WHERE org_id=? AND name=? AND version<? AND schema_version=?",
+            prev = tx.agg("SELECT MAX(version) AS v FROM policy_sets WHERE org_id=? AND name=? AND version<? AND schema_version=?",
                           (org_id, name, a["version"], pol.CURRENT_SCHEMA))["v"]
         if prev is None:
             raise StateError("no earlier version to roll back to")
@@ -533,7 +535,8 @@ class AuthzRepo:
             self.core.changes.record(tx, org_id, [("deleg", org_id, row["delegatee"])])
 
     def list_delegations(self, org_id: str, *, principal: str | None = None) -> list[dict]:
-        sql, params = "SELECT * FROM delegations WHERE org_id=?", [org_id]
+        sql = "SELECT * FROM delegations WHERE org_id=?"
+        params: list[Any] = [org_id]
         if principal:
             sql += " AND (delegator=? OR delegatee=?)"
             params += [principal, principal]
@@ -563,38 +566,34 @@ class AuthzRepo:
         approved = ApprovalGrant("simulation")  # simulation never commits, so the approval gate is satisfied explicitly
         try:
             if op == "assign_role":
-                r = self.assign_role(org_id, c["subject"], c["role"], scope=c.get("scope", ""), effect=c.get("effect", "allow"),
+                self.assign_role(org_id, c["subject"], c["role"], scope=c.get("scope", ""), effect=c.get("effect", "allow"),
                                      expires_at=c.get("expires_at"), not_before=c.get("not_before"), actor=actor, approved=approved)
             elif op == "revoke_assignment":
                 self.revoke_assignment(org_id, c["id"], actor=actor)
-                r = {}
             elif op == "add_member":
-                r = self.core.groups.add_member(org_id, c["group"], c["member"], expires_at=c.get("expires_at"), actor=actor)
+                self.core.groups.add_member(org_id, c["group"], c["member"], expires_at=c.get("expires_at"), actor=actor)
             elif op == "remove_member":
-                r = self.core.groups.remove_member(org_id, c["group"], c["member"], actor=actor)
+                self.core.groups.remove_member(org_id, c["group"], c["member"], actor=actor)
             elif op == "write_tuple":
-                r = self.write_tuples(org_id, writes=[c["tuple"]], actor=actor)
+                self.write_tuples(org_id, writes=[c["tuple"]], actor=actor)
             elif op == "delete_tuple":
-                r = self.write_tuples(org_id, deletes=[c["tuple"]], actor=actor)
+                self.write_tuples(org_id, deletes=[c["tuple"]], actor=actor)
             elif op == "put_resource":
-                r = self.put_resource(org_id, c["ref"], parent_ref=c.get("parent_ref"), attrs=c.get("attrs"), actor=actor)
+                self.put_resource(org_id, c["ref"], parent_ref=c.get("parent_ref"), attrs=c.get("attrs"), actor=actor)
             elif op == "delete_resource":
                 self.delete_resource(org_id, c["ref"], actor=actor)
-                r = {}
             elif op == "set_principal_state":
-                r = self.core.principals.transition(org_id, c["principal"], c["state"], actor=actor, reason="simulation")
+                self.core.principals.transition(org_id, c["principal"], c["state"], actor=actor, reason="simulation")
             elif op == "put_and_activate_policy":
                 put = self.put_policy(org_id, c["name"], c["document"], note="simulation", actor=actor)
-                r = self.activate_policy(org_id, c["name"], put["version"], actor=actor, approved=approved)
+                self.activate_policy(org_id, c["name"], put["version"], actor=actor, approved=approved)
             elif op == "deactivate_policy":
                 self.deactivate_policy(org_id, c["name"], actor=actor, approved=approved)
-                r = {}
             elif op == "delegate":
-                r = self.delegate(org_id, c["delegator"], c["delegatee"], c["actions"], c["scope"], ttl_seconds=c.get("ttl_seconds", 3600),
+                self.delegate(org_id, c["delegator"], c["delegatee"], c["actions"], c["scope"], ttl_seconds=c.get("ttl_seconds", 3600),
                                   redelegate=c.get("redelegate", False), actor=actor)
             elif op == "revoke_delegation":
                 self.revoke_delegation(org_id, c["id"], actor=actor)
-                r = {}
             else:
                 raise ValidationError(f"unknown simulation op {op!r}")
         except KeyError as exc:

@@ -18,7 +18,8 @@ O = "/v1/orgs/{org}"  # noqa: E741
 
 
 def _me(ctx: Ctx) -> tuple[str, str]:
-    assert ctx.who is not None
+    if ctx.who is None:
+        raise AssertionError("internal invariant violated")
     return ctx.who.org_id, ctx.who.principal_id
 
 
@@ -31,7 +32,8 @@ def _page(items: list, key: str = "items") -> dict:
 def me(ctx: Ctx) -> Any:
     org, pid = _me(ctx)
     who = ctx.who
-    assert who is not None
+    if who is None:
+        raise AssertionError("internal invariant violated")
     p = ctx.core.principals.get(org, pid)
     return {"principal": p, "session_id": who.session_id, "scopes": sorted(who.scopes), "amr": list(who.amr), "mfa": who.mfa,
             "token_expires_at": who.claims["exp"]}
@@ -57,7 +59,8 @@ def kill_my_session(ctx: Ctx) -> Any:
 def change_password(ctx: Ctx) -> Any:
     org, pid = _me(ctx)
     who = ctx.who
-    assert who is not None and who.session_id
+    if not (who is not None and who.session_id):
+        raise AssertionError("internal invariant violated")
     ctx.only("old_password", "new_password")
     ts = ctx.core.auth.change_password_rotating_session(org, pid, who.session_id, ctx.field("old_password", str), ctx.field("new_password", str), ip=ctx.req.ip)
     return ts.to_dict()  # every other session was revoked; this is the caller's new one
@@ -401,7 +404,8 @@ def delegations_list(ctx: Ctx) -> Any:
 def delegations_create(ctx: Ctx) -> Any:
     """A caller may delegate their own permissions to someone else without any admin right; delegating for another needs org.delegations.write."""
     ctx.only("delegator", "delegatee", "actions", "scope", "ttl_seconds", "redelegate")
-    assert ctx.who is not None
+    if ctx.who is None:
+        raise AssertionError("internal invariant violated")
     delegator = ctx.field("delegator", str, required=False, default=ctx.who.principal_id)
     if delegator != ctx.who.principal_id:
         ctx.require("org.delegations.write")
@@ -421,7 +425,8 @@ def delegations_revoke(ctx: Ctx) -> Any:
 @R.add("POST", O + "/authz/check", body="json")
 def authz_check(ctx: Ctx) -> Any:
     ctx.only("subject", "action", "resource", "context", "at_least")
-    assert ctx.who is not None
+    if ctx.who is None:
+        raise AssertionError("internal invariant violated")
     subject = ctx.field("subject", str, required=False, default=ctx.who.principal_id)
     if subject != ctx.who.principal_id:
         ctx.require("org.authz.check")

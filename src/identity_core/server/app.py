@@ -29,7 +29,7 @@ if TYPE_CHECKING:
     from ..core import Core
 
 MAX_BEARER = 4096
-_BEARER = re.compile(r"^[Bb][Ee][Aa][Rr][Ee][Rr] ([A-Za-z0-9\-._~+/]{1,%d}=*)$" % MAX_BEARER)
+_BEARER = re.compile(rf"^[Bb][Ee][Aa][Rr][Ee][Rr] ([A-Za-z0-9\-._~+/]{{1,{MAX_BEARER}}}=*)$")
 _TRACEPARENT = re.compile(r"^00-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})$")
 SECURITY_HEADERS = {
     "Cache-Control": "no-store", "Pragma": "no-cache", "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY",
@@ -189,7 +189,8 @@ class App:
     def _bind_org(self, ctx: Ctx) -> None:
         """The path organization must be the caller's own. Anything else looks exactly like a missing organization."""
         who, core = ctx.who, self.core
-        assert who is not None
+        if who is None:
+            raise AssertionError("internal invariant violated")
         ref = ctx.params["org"]
         row = core.db.one("SELECT id FROM orgs WHERE id=? OR slug=?", (ref, ref))
         if row is None or row["id"] != who.org_id:

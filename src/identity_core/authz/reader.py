@@ -7,7 +7,7 @@ it relied on changes validity. The decision cache uses both to invalidate exactl
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from . import policy as pol
 from . import rebac

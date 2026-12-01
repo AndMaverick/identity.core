@@ -149,7 +149,7 @@ class ScimService:
                 raise NotFound("organization not found")
             if provider is not None and not tx.one("SELECT 1 FROM federation_providers WHERE org_id=? AND name=?", (org_id, provider)):
                 raise NotFound("provider not found")
-            n = tx.one("SELECT COUNT(*) AS n FROM provisioning_tokens WHERE org_id=? AND revoked_at IS NULL", (org_id,))["n"]
+            n = tx.agg("SELECT COUNT(*) AS n FROM provisioning_tokens WHERE org_id=? AND revoked_at IS NULL", (org_id,))["n"]
             if n >= MAX_TOKENS_PER_ORG:
                 raise StateError(f"at most {MAX_TOKENS_PER_ORG} active provisioning credentials per organization")
             tid, raw = new_id("prv_"), random_secret(32)
@@ -182,7 +182,7 @@ class ScimService:
             row = tx.one("SELECT * FROM provisioning_tokens WHERE id=?", (tid,)) if tid.startswith("prv_") else None
             stored = row["secret_mac"] if row else core.vault.mac("provisioning", "none")
             good = consteq(stored, mac) and row is not None and row["revoked_at"] is None and core.orgs.is_operational(row["org_id"], tx)
-            if good:
+            if good and row is not None:
                 tx.execute("UPDATE provisioning_tokens SET last_used_at=? WHERE id=?", (core.clock.now(), tid))
                 out = {"org_id": row["org_id"], "token_id": tid, "provider": row["provider"]}
             elif row is not None:
@@ -292,7 +292,7 @@ class ScimService:
         where, params = parse_filter(filter, USER_FILTERS)
         start, cnt = self._page(start_index, count)
         base_sql = f"FROM principals WHERE org_id=? AND kind='user' AND state<>'deleted' AND {where}"
-        total = self.core.db.one(f"SELECT COUNT(*) AS n {base_sql}", [org_id, *params])["n"]
+        total = self.core.db.agg(f"SELECT COUNT(*) AS n {base_sql}", [org_id, *params])["n"]
         rows = self.core.db.all(f"SELECT * {base_sql} ORDER BY created_at, rowid LIMIT ? OFFSET ?", [org_id, *params, cnt, start - 1])
         return {"schemas": [LIST_SCHEMA], "totalResults": total, "startIndex": start, "itemsPerPage": len(rows),
                 "Resources": [self._user_doc(r, base) for r in rows]}
@@ -503,8 +503,8 @@ class ScimService:
         where, params = parse_filter(filter, GROUP_FILTERS)
         start, cnt = self._page(start_index, count)
         with self.core.db.snapshot() as tx:
-            total = tx.one(f"SELECT COUNT(*) AS n FROM groups WHERE org_id=? AND {where}", [org_id, *params])["n"]
-            rows = tx.all(f"SELECT * FROM groups WHERE org_id=? AND {where} ORDER BY created_at, rowid LIMIT ? OFFSET ?", [org_id, *params, cnt, start - 1])
+            total = tx.agg(f"SELECT COUNT(*) AS n FROM groups WHERE org_id=? AND {where}", [org_id, *params])["n"]  # noqa: S608 (static fragments only: columns come from an allowlist, values are bound parameters)  # nosec B608
+            rows = tx.all(f"SELECT * FROM groups WHERE org_id=? AND {where} ORDER BY created_at, rowid LIMIT ? OFFSET ?", [org_id, *params, cnt, start - 1])  # noqa: S608 (static fragments only: columns come from an allowlist, values are bound parameters)  # nosec B608
             return {"schemas": [LIST_SCHEMA], "totalResults": total, "startIndex": start, "itemsPerPage": len(rows),
                     "Resources": [self._group_doc(tx, r, base) for r in rows]}
 

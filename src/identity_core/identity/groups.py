@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import builtins
 import json
 from typing import TYPE_CHECKING, Any
 
@@ -162,10 +163,10 @@ class GroupService:
         tx.execute("UPDATE group_members SET state='removed', updated_at=? WHERE member_id=? AND state<>'removed'", (self.core.clock.now(), member_id))
         self.core.changes.record(tx, org_id, [("memberof", member_id)])
 
-    def members(self, org_id: str, gid: str, *, include_removed: bool = False) -> list[dict]:
+    def members(self, org_id: str, gid: str, *, include_removed: bool = False) -> builtins.list[dict]:
         with self.core.db.snapshot() as tx:
             self._group(tx, org_id, gid)
-            sql = "SELECT * FROM group_members WHERE group_id=?" + ("" if include_removed else " AND state<>'removed'") + " ORDER BY member_id"
+            sql = "SELECT * FROM group_members WHERE group_id=?" + ("" if include_removed else " AND state<>'removed'") + " ORDER BY member_id"  # noqa: S608 (static fragments only: columns come from an allowlist, values are bound parameters)  # nosec B608
             return [public_member(r) for r in tx.all(sql, (gid,))]
 
     def effective_groups(self, member_id: str, *, tx=None) -> tuple[set[str], float | None]:

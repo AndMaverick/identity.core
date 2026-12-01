@@ -19,12 +19,12 @@ SEVERITY = {
     "mfa_reset": "warning",
     "refresh_reuse": "critical",
     "auth_code_reuse": "critical",
-    "token_rejected": "info",
+    "token_rejected": "info",  # nosec B105
     "session_revoked": "info",
     "recovery_requested": "info",
     "recovery_completed": "warning",
-    "password_changed": "info",
-    "password_rehashed": "info",
+    "password_changed": "info",  # nosec B105
+    "password_rehashed": "info",  # nosec B105
     "key_rotated": "warning",
     "key_revoked": "critical",
     "cross_tenant_attempt": "critical",

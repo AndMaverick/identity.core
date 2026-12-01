@@ -105,7 +105,8 @@ class SessionService:
             return new
 
     def inspect(self, org_id: str, *, principal_id: str | None = None, state: str | None = "active", limit: int = 100) -> list[dict]:
-        sql, params = "SELECT * FROM sessions WHERE org_id=?", [org_id]
+        sql = "SELECT * FROM sessions WHERE org_id=?"
+        params: list[Any] = [org_id]
         if principal_id:
             sql += " AND principal_id=?"
             params.append(principal_id)
@@ -160,7 +161,7 @@ class SessionService:
                 # Reuse detection: revoke the family and the session it belongs to.
                 tx.execute("UPDATE refresh_tokens SET state='revoked' WHERE family_id=?", (row["family_id"],))
                 self.revoke(tx, row["session_id"], "refresh_reuse")
-                core.events.emit(tx, tx.one("SELECT org_id FROM principals WHERE id=?", (row["principal_id"],))["org_id"], "refresh_reuse",
+                core.events.emit(tx, tx.agg("SELECT org_id FROM principals WHERE id=?", (row["principal_id"],))["org_id"], "refresh_reuse",
                                  principal_id=row["principal_id"], ip=ip, detail={"family": row["family_id"], "session": row["session_id"]})
                 core.metrics.inc("identity_refresh_reuse_total")
                 failure = "refresh_reuse"

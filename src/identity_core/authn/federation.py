@@ -104,8 +104,8 @@ class HttpTransport:
         if not infos:
             raise TransportError("name resolution failed")
         for info in infos:
-            _check_address(info[4][0], self.allow_private)
-        ip = infos[0][4][0]
+            _check_address(str(info[4][0]), self.allow_private)
+        ip = str(infos[0][4][0])
         path = (u.path or "/") + (f"?{u.query}" if u.query else "")
         ctx, timeout = self.ssl_context, self.timeout
 
@@ -249,7 +249,7 @@ class FederationService:
             raise ValidationError("scopes must include openid and be well formed")
         if token_auth is None:
             token_auth = "basic" if client_secret else "none"
-        if token_auth not in ("basic", "post", "none") or (token_auth != "none") != bool(client_secret):
+        if token_auth not in ("basic", "post", "none") or (token_auth != "none") != bool(client_secret):  # noqa: S105 (a protocol label, not a credential)  # nosec B105
             raise ValidationError("token_auth must be basic or post with a client secret, or none without one")
         for claim in (subject_claim, username_claim, email_claim, name_claim):
             check_name(claim, "claim name")
@@ -355,7 +355,7 @@ class FederationService:
                 raise NotFound("provider not found")
             cfg = json.loads(row["config"])
             tx.execute("DELETE FROM federation_states WHERE expires_at<?", (now - 3600,))
-            pending = tx.one("SELECT COUNT(*) AS n FROM federation_states WHERE org_id=? AND provider=? AND used_at IS NULL AND expires_at>?",
+            pending = tx.agg("SELECT COUNT(*) AS n FROM federation_states WHERE org_id=? AND provider=? AND used_at IS NULL AND expires_at>?",
                              (org_id, provider, now))["n"]
             if pending >= MAX_PENDING_STATES:
                 raise RateLimited("too many sign-in attempts in progress", retry_after=core.settings.federation_state_ttl)
@@ -415,9 +415,9 @@ class FederationService:
         # ---- token request (no database lock held)
         data = {"grant_type": "authorization_code", "code": code, "redirect_uri": cfg["redirect_uri"], "code_verifier": verifier}
         headers: dict[str, str] = {}
-        if cfg["token_auth"] != "none":
+        if cfg["token_auth"] != "none":  # noqa: S105 (a protocol label, not a credential)
             secret = core.vault.open("fed-client-secret", base64.b64decode(cfg["client_secret_sealed"]), aad=f"{org_id}:{provider}".encode()).decode()
-            if cfg["token_auth"] == "basic":
+            if cfg["token_auth"] == "basic":  # noqa: S105 (a protocol label, not a credential)
                 cred = f"{quote(cfg['client_id'], safe='')}:{quote(secret, safe='')}"
                 headers["Authorization"] = "Basic " + base64.b64encode(cred.encode()).decode()
             else:
@@ -477,7 +477,7 @@ class FederationService:
                 if pid is None:
                     pid, created, failure = self._resolve_new(tx, org_id, provider, cfg, claims, subject)
                 if failure is None:
-                    cur = core.principals.row(pid, tx)
+                    cur = core.principals.row(pid, tx) if isinstance(pid, str) else None
                     if cur is None or cur["org_id"] != org_id or cur["kind"] != "user" or cur["state"] != "active":
                         failure = FederationError("account_inactive")
                     else:
@@ -491,7 +491,8 @@ class FederationService:
                         result["created"] = created
         if failure:
             raise failure
-        assert result is not None
+        if result is None:
+            raise AssertionError("internal invariant violated")
         return result
 
     def _resolve_new(self, tx, org_id: str, provider: str, cfg: dict, claims: dict, subject: str) -> tuple[str | None, bool, FederationError | None]:

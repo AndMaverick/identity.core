@@ -42,6 +42,13 @@ class Tx:
     def one(self, sql: str, params: tuple | list | dict = ()) -> sqlite3.Row | None:
         return self._db._conn.execute(sql, params).fetchone()
 
+    def agg(self, sql: str, params: tuple | list | dict = ()) -> sqlite3.Row:
+        """One row that must exist (aggregate queries and rows guarded by a foreign key)."""
+        row = self._db._conn.execute(sql, params).fetchone()
+        if row is None:  # pragma: no cover (aggregates always yield a row)
+            raise LookupError("expected a row")
+        return row
+
     def on_commit(self, fn: Callable[[], None]) -> None:
         self._commit_hooks.append(fn)
 
@@ -54,7 +61,7 @@ class Database:
         self.path = str(path)
         self.memory = self.path == ":memory:"
         self._lock = threading.RLock()
-        self._lockfile = None
+        self._lockfile: Any = None
         if not self.memory:
             self._acquire_file_lock()
         self._conn = sqlite3.connect(self.path, isolation_level=None, check_same_thread=False)
@@ -143,6 +150,13 @@ class Database:
     def one(self, sql: str, params: tuple | list | dict = ()) -> sqlite3.Row | None:
         with self._lock:
             return self._conn.execute(sql, params).fetchone()
+
+    def agg(self, sql: str, params: tuple | list | dict = ()) -> sqlite3.Row:
+        """One row that must exist (aggregate queries)."""
+        row = self.one(sql, params)
+        if row is None:  # pragma: no cover (aggregates always yield a row)
+            raise LookupError("expected a row")
+        return row
 
     def execute(self, sql: str, params: tuple | list | dict = ()) -> None:
         with self.tx() as tx:
@@ -245,7 +259,7 @@ def latest_version() -> int:
 
 def schema_version(db: Database) -> int:
     try:
-        row = db.one("SELECT MAX(version) AS v FROM schema_migrations")
+        row = db.agg("SELECT MAX(version) AS v FROM schema_migrations")
     except sqlite3.OperationalError:
         return 0
     return int(row["v"] or 0)

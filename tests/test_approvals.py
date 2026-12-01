@@ -8,8 +8,14 @@ import threading
 import pytest
 
 from identity_core.authn.totp import totp
-from identity_core.authz.repo import ApprovalGrant
-from identity_core.errors import ApprovalRequired, Conflict, NotFound, PermissionDenied, StateError, ValidationError
+from identity_core.errors import (
+    ApprovalRequired,
+    Conflict,
+    NotFound,
+    PermissionDenied,
+    StateError,
+    ValidationError,
+)
 from tests.conftest import STRONG, make_settings
 
 

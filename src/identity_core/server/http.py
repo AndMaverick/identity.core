@@ -62,7 +62,7 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_header("Date", self.date_time_string())
 
     def setup(self) -> None:
-        self.timeout = self.server.app.core.settings.request_timeout
+        self.timeout = self.server.app.core.settings.request_timeout  # type: ignore[misc]  # per-connection socket timeout, read by StreamRequestHandler.setup
         super().setup()
 
     def log_message(self, *a, **k) -> None:  # request logging is structured and done by App

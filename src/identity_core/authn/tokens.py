@@ -44,7 +44,7 @@ class TokenSet:
     refresh_token: str | None
     expires_in: int
     session_id: str | None
-    token_type: str = "Bearer"
+    token_type: str = "Bearer"  # noqa: S105 (a protocol label, not a credential)
     scope: str = ""
 
     def to_dict(self) -> dict:
@@ -121,7 +121,8 @@ class TokenService:
         if parsed.header.get("typ") != typ:
             raise TokenError("wrong_token_type")
         claims = jws.decode_claims(parsed)
-        audience = s.audience if typ == ACCESS_TYP else claims.get("aud") if isinstance(claims.get("aud"), str) else ""
+        aud_claim = claims.get("aud")
+        audience = s.audience if typ == ACCESS_TYP else aud_claim if isinstance(aud_claim, str) else ""
         jws.validate_claims(claims, now=self.core.clock.now(), issuer=s.issuer, audience=audience, leeway=s.clock_leeway)
         return claims
 
@@ -154,7 +155,7 @@ class TokenService:
                 if not sid or core.sessions.get_active(tx, sid) is None:
                     raise TokenError("session_inactive")
                 srow = tx.one("SELECT principal_id FROM sessions WHERE id=?", (sid,))
-                if srow["principal_id"] != pid:
+                if srow is None or srow["principal_id"] != pid:
                     raise TokenError("session_mismatch")
         scopes = frozenset(scope.split())
         if required_scope is not None and required_scope not in scopes:
@@ -184,4 +185,4 @@ class TokenService:
             return {"active": False}
         c = v.claims
         return {"active": True, "sub": c["sub"], "org": v.org_id, "scope": c.get("scope", ""), "exp": c["exp"], "iat": c["iat"],
-                "client_id": c.get("client_id"), "token_type": "Bearer", "jti": c["jti"]}
+                "client_id": c.get("client_id"), "token_type": "Bearer", "jti": c["jti"]}  # nosec B105

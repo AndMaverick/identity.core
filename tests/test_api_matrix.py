@@ -11,7 +11,7 @@ import pytest
 from identity_core.clock import FakeClock
 from identity_core.core import Core
 from identity_core.vault import KeyVault
-from tests.conftest import STRONG, make_settings
+from tests.conftest import make_settings
 from tests.test_api import OP, Api
 
 PLACEHOLDER = re.compile(r"\{(\w+)\}")

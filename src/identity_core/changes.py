@@ -62,7 +62,7 @@ class ChangeBus:
             "INSERT INTO org_revision(org_id,revision) VALUES(?,1) ON CONFLICT(org_id) DO UPDATE SET revision=revision+1",
             (org_id,),
         )
-        rev = int(tx.one("SELECT revision FROM org_revision WHERE org_id=?", (org_id,))["revision"])
+        rev = int(tx.agg("SELECT revision FROM org_revision WHERE org_id=?", (org_id,))["revision"])
 
         def publish() -> None:
             with self._lock:

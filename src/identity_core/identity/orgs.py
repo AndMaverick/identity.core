@@ -73,7 +73,7 @@ class OrgService:
         chain = self.ancestors(org_id, tx)
         if not chain:
             return False
-        rows = q(f"SELECT id, state FROM orgs WHERE id IN ({','.join('?' * len(chain))})", chain)
+        rows = q(f"SELECT id, state FROM orgs WHERE id IN ({','.join('?' * len(chain))})", chain)  # noqa: S608 (static fragments only: columns come from an allowlist, values are bound parameters)  # nosec B608
         return len(rows) == len(chain) and all(r["state"] == "active" for r in rows)
 
     def list(self, *, parent_id: str | None = None, limit: int = 100) -> list[dict]:

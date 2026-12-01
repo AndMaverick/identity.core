@@ -4,7 +4,14 @@ from __future__ import annotations
 
 import pytest
 
-from identity_core.admin.provisioning import GROUP_SCHEMA, PATCH_SCHEMA, USER_SCHEMA, ScimError, parse_filter, USER_FILTERS
+from identity_core.admin.provisioning import (
+    GROUP_SCHEMA,
+    PATCH_SCHEMA,
+    USER_FILTERS,
+    USER_SCHEMA,
+    ScimError,
+    parse_filter,
+)
 from identity_core.errors import AuthenticationError, NotFound, StateError, TokenError, ValidationError
 from tests.conftest import STRONG
 from tests.support.idp import SimIdP

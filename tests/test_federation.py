@@ -15,7 +15,14 @@ from cryptography.x509.oid import NameOID
 
 from identity_core.authn import federation as fedmod
 from identity_core.authn.federation import FederationError, HttpTransport, TransportError
-from identity_core.errors import Conflict, InvalidCredentials, NotFound, RateLimited, TokenError, ValidationError
+from identity_core.errors import (
+    Conflict,
+    InvalidCredentials,
+    NotFound,
+    RateLimited,
+    TokenError,
+    ValidationError,
+)
 from tests.conftest import STRONG
 from tests.support.idp import Key, SimIdP, b64u
 

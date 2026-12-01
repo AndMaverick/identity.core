@@ -12,7 +12,7 @@ from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import IO, TYPE_CHECKING, Any
-from urllib.parse import parse_qsl, unquote
+from urllib.parse import unquote
 
 from ..authn.tokens import Verified
 from ..errors import PermissionDenied, ValidationError
@@ -193,7 +193,8 @@ class Ctx:
     def require(self, action: str) -> None:
         """Check the caller may perform `action` on their own organization. Raises PermissionDenied (403)."""
         who, org = self.who, self.org_id
-        assert who is not None and org is not None
+        if not (who is not None and org is not None):
+            raise AssertionError("internal invariant violated")
         d = self.core.authorizer.check(org, who.principal_id, action, f"org:{org}")
         if not d.allowed:
             with self.core.db.tx() as tx:
