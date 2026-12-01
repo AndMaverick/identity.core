@@ -90,6 +90,10 @@ class Tok:
 _OPS2 = ("==", "!=", "<=", ">=", "&&", "||")
 _OPS1 = ("<", ">", "!")
 _PUNCT = "(),.[]"
+# ASCII only: str.isdigit()/isalpha() accept Unicode digits and letters that int() and the grammar reject.
+_DIGITS = frozenset("0123456789")
+_IDENT_START = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_")
+_IDENT_BODY = _IDENT_START | _DIGITS
 
 
 def tokenize(src: str) -> list[Tok]:
@@ -103,10 +107,10 @@ def tokenize(src: str) -> list[Tok]:
         c = src[i]
         if c in " \t\r\n":
             i += 1
-        elif c.isdigit() or (c == "-" and i + 1 < n and src[i + 1].isdigit() and (not out or out[-1].kind in ("op", "kw") or out[-1].value in ("(", ",", "["))):
+        elif c in _DIGITS or (c == "-" and i + 1 < n and src[i + 1] in _DIGITS and (not out or out[-1].kind in ("op", "kw") or out[-1].value in ("(", ",", "["))):
             j = i + 1
             seen_dot = False
-            while j < n and (src[j].isdigit() or (src[j] == "." and not seen_dot and j + 1 < n and src[j + 1].isdigit())):
+            while j < n and (src[j] in _DIGITS or (src[j] == "." and not seen_dot and j + 1 < n and src[j + 1] in _DIGITS)):
                 seen_dot = seen_dot or src[j] == "."
                 j += 1
             text = src[i:j]
@@ -134,9 +138,9 @@ def tokenize(src: str) -> list[Tok]:
                 j += 1
             out.append(Tok("str", "".join(buf), i))
             i = j + 1
-        elif c.isalpha() or c == "_":
+        elif c in _IDENT_START:
             j = i + 1
-            while j < n and (src[j].isalnum() or src[j] == "_"):
+            while j < n and src[j] in _IDENT_BODY:
                 j += 1
             word = src[i:j]
             out.append(Tok("kw" if word in _KEYWORDS else "ident", word, i))

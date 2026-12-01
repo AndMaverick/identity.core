@@ -209,6 +209,14 @@ class AuthzRepo:
                         raise ValidationError(f"hierarchy deeper than {MAX_RESOURCE_DEPTH}")
                     r = tx.one("SELECT parent_ref FROM resources WHERE org_id=? AND ref=?", (org_id, cur))
                     cur = r["parent_ref"] if r else None
+                # Evaluation walks at most MAX_RESOURCE_DEPTH nodes (self included); an over-deep chain would
+                # silently drop ancestor denies, so the whole subtree below `ref` must stay within the bound.
+                height, frontier = 0, [ref]
+                while frontier and height < MAX_RESOURCE_DEPTH:
+                    frontier = [c["ref"] for f in frontier for c in tx.all("SELECT ref FROM resources WHERE org_id=? AND parent_ref=?", (org_id, f))]
+                    height += 1 if frontier else 0
+                if depth + height > MAX_RESOURCE_DEPTH - 1:
+                    raise ValidationError(f"hierarchy deeper than {MAX_RESOURCE_DEPTH}")
             tx.execute(
                 "INSERT INTO resources(org_id,ref,parent_ref,attrs,created_at) VALUES(?,?,?,?,?) "
                 "ON CONFLICT(org_id,ref) DO UPDATE SET parent_ref=excluded.parent_ref, attrs=excluded.attrs",

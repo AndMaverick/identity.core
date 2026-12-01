@@ -27,7 +27,7 @@ from ..util import canonical_json, consteq
 from . import expr, rebac
 from .cache import DecisionCache
 from .patterns import action_matches, check_action, resource_matches, split_ref, subject_selector_matches
-from .reader import Reader, Tracker
+from .reader import HierarchyTooDeep, Reader, Tracker
 
 if TYPE_CHECKING:
     from ..core import Core
@@ -144,7 +144,10 @@ class Evaluator:
         pid = principal["id"]
         groups = rd.group_closure(pid)
         subjects = [pid, *sorted(groups)]
-        refs = rd.resource_chain(req.org_id, req.resource)
+        try:
+            refs = rd.resource_chain(req.org_id, req.resource)
+        except HierarchyTooDeep:
+            return Decision(False, "evaluation_error", errors=("resource hierarchy exceeds the supported depth",), **base)
         matches: list[Match] = []
         errors: list[str] = []
         near: list[dict] = []
@@ -260,12 +263,20 @@ class Authorizer:
         self.core = core
         self.evaluator = Evaluator(core)
         self.cache = DecisionCache(core.changes, cache_size)
+        self._zk_memo: dict[tuple[str, int], str] = {}
 
     # -- zookie
     def zookie(self, org_id: str, revision: int | None = None) -> str:
         rev = self.core.changes.revision(org_id) if revision is None else revision
+        memo = self._zk_memo.get((org_id, rev))
+        if memo is not None:
+            return memo
         body = base64.urlsafe_b64encode(json.dumps({"o": org_id, "r": rev}, separators=(",", ":")).encode()).decode().rstrip("=")
-        return f"{body}.{self.core.vault.mac('zookie', body)[:32]}"
+        token = f"{body}.{self.core.vault.mac('zookie', body)[:32]}"
+        if len(self._zk_memo) > 4096:
+            self._zk_memo.clear()
+        self._zk_memo[(org_id, rev)] = token
+        return token
 
     def _parse_zookie(self, token: str, org_id: str) -> int:
         body, _, mac = (token or "").partition(".")
@@ -299,7 +310,9 @@ class Authorizer:
             hit = self.cache.get(key, self.core.clock.now())
             if hit is not None:
                 self.core.metrics.inc("identity_authz_cache_total", result="hit")
-                return replace(hit, cached=True)
+                # Invalidation is precise and synchronous, so a surviving entry is valid as of the current revision.
+                rev = self.core.changes.revision(org_id)
+                return replace(hit, cached=True, revision=rev, zookie=self.zookie(org_id, rev))
             self.core.metrics.inc("identity_authz_cache_total", result="miss")
         return self._run(Request(org_id, subject, action, resource, ctx), store=key if use_cache else None)
 

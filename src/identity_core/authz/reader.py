@@ -21,6 +21,10 @@ MAX_GROUP_DEPTH = 16
 INF = float("inf")
 
 
+class HierarchyTooDeep(Exception):
+    """The resource chain is longer than the evaluation bound; deciding on a truncated chain could skip an ancestor deny."""
+
+
 class Tracker:
     __slots__ = ("deps", "valid_until", "uncacheable")
 
@@ -107,6 +111,8 @@ class Reader:
                 break
             chain.append(parent)
             cur = parent
+        else:
+            raise HierarchyTooDeep(ref)
         return chain
 
     # ------------------------------------------------------------------ grants
