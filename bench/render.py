@@ -66,7 +66,8 @@ def main() -> int:
     target = None
     if args and args[0] == "--update":
         target, args = Path(args[1]), args[2:]
-    blocks = [render_one(Path(a).stem, json.loads(Path(a).read_text())) for a in args]
+    names = {"results": "Run 1 (bench/results.json)", "results_run2": "Run 2 (bench/results_run2.json)"}
+    blocks = [render_one(names.get(Path(a).stem, Path(a).stem), json.loads(Path(a).read_text())) for a in args]
     text = "\n".join(blocks)
     if target:
         t = target.read_text()
