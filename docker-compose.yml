@@ -1,0 +1,27 @@
+# Single-node deployment. The master key and the operator token are NOT in this file: create identity.env with
+#   identity-core keygen    (prints IDENTITY_CORE_MASTER_KEY and IDENTITY_CORE_OPERATOR_TOKEN)
+# and keep it out of version control (it is in .gitignore as .env; name it identity.env and add it there too).
+# Not exercised in the development environment (no container daemon); see docs/DEPLOYMENT.md.
+services:
+  identity-core:
+    build: .
+    image: identity-core:0.1.0
+    env_file: identity.env
+    environment:
+      IDENTITY_CORE_ISSUER: "https://id.example.com"   # the public HTTPS URL clients will use
+      IDENTITY_CORE_TRUST_FORWARDED_FOR: "false"        # set true only behind a proxy that overwrites X-Forwarded-For
+    ports:
+      - "127.0.0.1:8443:8443"                           # publish to the proxy on the host, not to the world
+    volumes:
+      - identity-data:/data
+    restart: unless-stopped
+    stop_grace_period: 20s
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+volumes:
+  identity-data:

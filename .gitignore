@@ -18,3 +18,5 @@ dist/
 .env
 *.pem
 *.key
+
+identity.env

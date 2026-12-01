@@ -293,3 +293,21 @@ def test_concurrent_clients_get_consistent_answers(make_server):
     [t.start() for t in threads]
     [t.join(30) for t in threads]
     assert out == [200] * 18
+
+
+def test_keep_alive_requests_are_not_delayed_by_nagle_and_delayed_ack(make_server):
+    """Regression: the response was written as two small sends with Nagle enabled, so every keep-alive request after the
+    first waited for the client's delayed ACK (measured 44 ms per request). Forty sequential requests took 1.8 s."""
+    srv = make_server()
+    c = conn(srv)
+    c.request("GET", "/healthz")
+    c.getresponse().read()
+    t0 = time.perf_counter()
+    for _ in range(40):
+        c.request("GET", "/healthz")
+        r = c.getresponse()
+        assert r.status == 200
+        r.read()
+    elapsed = time.perf_counter() - t0
+    assert elapsed < 0.9, f"40 keep-alive round trips took {elapsed:.2f}s (the Nagle stall costs about 40 ms each)"
+    c.close()

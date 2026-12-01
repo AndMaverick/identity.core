@@ -1,0 +1,13 @@
+# Example settings file. Pass with `identity-core --config deploy/config.example.toml serve`.
+# Every key can also be set with an IDENTITY_CORE_<KEY> environment variable, which wins over this file.
+# Secrets (master_key, operator_token) belong in the environment or a secrets store, never in this file.
+db_path = "/var/lib/identity-core/identity-core.db"
+issuer = "https://id.example.com"
+audience = "identity.core"
+host = "127.0.0.1"
+port = 8443
+signing_alg = "ES256"      # or "EdDSA"
+access_ttl = 600           # seconds, 1..3600
+refresh_ttl = 1209600
+trust_forwarded_for = false
+metrics_public = false

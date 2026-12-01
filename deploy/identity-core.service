@@ -1,0 +1,30 @@
+# systemd unit for a bare-metal or VM install (see docs/DEPLOYMENT.md). Not exercised in the development environment.
+[Unit]
+Description=identity.core
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=identity
+Group=identity
+EnvironmentFile=/etc/identity-core/identity.env
+Environment=IDENTITY_CORE_DB_PATH=/var/lib/identity-core/identity-core.db
+ExecStart=/opt/identity-core/venv/bin/identity-core serve
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=20
+KillSignal=SIGTERM
+StateDirectory=identity-core
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ReadWritePaths=/var/lib/identity-core
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=true
+MemoryDenyWriteExecute=true
+
+[Install]
+WantedBy=multi-user.target

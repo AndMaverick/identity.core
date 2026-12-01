@@ -9,6 +9,7 @@ trust forwarded client addresses unless configured to.
 from __future__ import annotations
 
 import signal
+import socket
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -64,6 +65,13 @@ class _Handler(BaseHTTPRequestHandler):
     def setup(self) -> None:
         self.timeout = self.server.app.core.settings.request_timeout  # type: ignore[misc]  # per-connection socket timeout, read by StreamRequestHandler.setup
         super().setup()
+        # The response is written as headers then body. Without TCP_NODELAY, Nagle's algorithm holds the second
+        # write until the client's delayed ACK (about 40 ms) on every keep-alive request. Measured before the fix:
+        # every round trip took 44 ms; see docs/BENCHMARKS.md.
+        try:
+            self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        except OSError:  # pragma: no cover (not a TCP socket)
+            pass
 
     def log_message(self, *a, **k) -> None:  # request logging is structured and done by App
         pass

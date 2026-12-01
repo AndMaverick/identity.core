@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import http.client
+import importlib.metadata
 import json
 import os
 import platform
@@ -105,12 +106,10 @@ def mem_total_mib() -> int | None:
 
 
 def environment() -> dict:
-    import argon2
     import cryptography
-
     return {
         "python": sys.version.split()[0], "platform": platform.platform(), "cpu": cpu_model(), "cpu_count": os.cpu_count(),
-        "mem_total_mib": mem_total_mib(), "loadavg_start": os.getloadavg(), "argon2_cffi": argon2.__version__,
+        "mem_total_mib": mem_total_mib(), "loadavg_start": os.getloadavg(), "argon2_cffi": importlib.metadata.version("argon2-cffi"),
         "cryptography": cryptography.__version__, "note": "shared machine: other jobs may have been running",
     }
 
@@ -124,7 +123,7 @@ def build(tmp: str, policy_statements: int = 0) -> tuple[Core, dict]:
     core = Core.open(s, vault=KeyVault.generate())
     org = core.orgs.create("acme", "Acme")["id"]
     r = core.authz_repo
-    alice = core.principals.create_user(org, "alice", password=PASSWORD)["id"]
+    alice = core.principals.create_user(org, "alice", password=PASSWORD, attrs={"level": 3})["id"]
     admin = core.principals.create_user(org, "root", password=PASSWORD)["id"]
     r.create_role(org, "everything", ["*"], actor="bench")
     r.assign_role(org, admin, "everything", actor="bench", approved=GRANT)
@@ -147,9 +146,11 @@ def build(tmp: str, policy_statements: int = 0) -> tuple[Core, dict]:
 
 
 def put_policy(core: Core, org: str, n: int, name: str = "bench") -> None:
-    stmts = [{"id": f"s{i}", "effect": "allow", "actions": ["report.read"], "resources": [f"report:{i}/*"],
-              "condition": "subject.level >= 2 and resource.tier == 'gold'"} for i in range(n)]
-    stmts.append({"id": "match", "effect": "allow", "actions": ["report.read"], "resources": ["report:*"], "condition": "resource.tier == 'gold' and context.hour >= 8"})
+    # n statements that match on action and resource but whose condition is false, then one that grants:
+    # every condition is evaluated, so the sweep measures the cost of conditions and not only of matching.
+    stmts = [{"id": f"s{i}", "effect": "allow", "actions": ["report.read"], "resources": ["report:*"],
+              "condition": "subject.level >= 99 and resource.tier == 'gold'"} for i in range(n)]
+    stmts.append({"id": "match", "effect": "allow", "actions": ["report.read"], "resources": ["report:*"], "condition": "resource.tier == 'gold' and env.hour >= 8"})
     out = core.authz_repo.put_policy(org, name, {"schema_version": 2, "statements": stmts}, actor="bench")
     core.authz_repo.activate_policy(org, name, out["version"], actor="bench", approved=GRANT)
 
@@ -187,15 +188,15 @@ def bench_core(quick: bool) -> dict:
         out["authz"]["rebac_only_3_hops_uncached"] = timeit(lambda: az.check_uncached(org, bob, "doc.read", "doc:d1"), n_az, warmup=20)
         assert az.check_uncached(org, bob, "doc.read", "doc:d1").allowed
         # -- policy evaluation sweep
-        core.principals.update(org, alice, attrs={"level": 3}, actor="bench") if False else None
         out["policy"] = {}
         for n in ((0, 10, 100) if quick else (0, 10, 100, 500)):
             c2, w2 = build(tempfile.mkdtemp(prefix="idcore-bench-pol-", dir=tmp), 0)
             put_policy(c2, w2["org"], n)
-            d = c2.authorizer.check_uncached(w2["org"], w2["alice"], "report.read", "report:7/x", {"hour": 10})
+            c2.authz_repo.put_resource(w2["org"], "report:r7", attrs={"tier": "gold"}, actor="bench")
+            d = c2.authorizer.check_uncached(w2["org"], w2["alice"], "report.read", "report:r7", {"hour": 10})
             assert d.allowed, d.reason
             out["policy"][f"{n + 1}_statements_uncached"] = timeit(
-                lambda c2=c2, w2=w2: c2.authorizer.check_uncached(w2["org"], w2["alice"], "report.read", "report:7/x", {"hour": 10}), max(50, n_az // 3), warmup=10)
+                lambda c2=c2, w2=w2: c2.authorizer.check_uncached(w2["org"], w2["alice"], "report.read", "report:r7", {"hour": 10}), max(50, n_az // 3), warmup=10)
             c2.close()
         out["simulate"] = timeit(
             lambda: az.simulate(org, [{"op": "assign_role", "subject": bob, "role": "reader"}], [{"subject": bob, "action": "doc.read", "resource": "doc:d1"}]),
