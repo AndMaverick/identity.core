@@ -28,32 +28,47 @@ class ApprovalService:
 
     def _public(self, tx, row) -> dict:
         votes = [{"approver": v["approver"], "decision": v["decision"], "reason": v["reason"], "ts": v["ts"]}
-                 for v in tx.all("SELECT * FROM approval_votes WHERE approval_id=? ORDER BY ts", (row["id"],))]
+                 for v in tx.all("SELECT * FROM approval_votes WHERE approval_id=? ORDER BY ts, rowid", (row["id"],))]
         return {"id": row["id"], "org_id": row["org_id"], "kind": row["kind"], "payload": json.loads(row["payload"]), "state": row["state"],
                 "requested_by": row["requested_by"], "required": row["required"], "created_at": row["created_at"],
                 "expires_at": row["expires_at"], "decided_at": row["decided_at"], "result": json.loads(row["result"]) if row["result"] else None,
                 "votes": votes}
+
+    # kind -> (required keys, optional keys with their value types). Exactly what an approver reads is what executes.
+    _SHAPES: dict[str, tuple[dict[str, type], dict[str, type | tuple]]] = {
+        "grant_role": ({"subject": str, "role": str}, {"scope": str, "effect": str, "expires_at": (int, float)}),
+        "update_role": ({"role": str}, {"permissions": list, "sensitive": bool}),
+        "activate_policy": ({"name": str, "version": int}, {}),
+        "deactivate_policy": ({"name": str}, {}),
+        "reset_mfa": ({"principal": str}, {}),
+        "delete_principal": ({"principal": str}, {}),
+    }
 
     def _validate_payload(self, kind: str, p: Any) -> dict:
         if kind not in KINDS:
             raise ValidationError(f"unknown change kind; expected one of {KINDS}")
         if not isinstance(p, dict):
             raise ValidationError("payload must be an object")
-        need = {
-            "grant_role": {"subject", "role"}, "update_role": {"role"}, "activate_policy": {"name", "version"},
-            "deactivate_policy": {"name"}, "reset_mfa": {"principal"}, "delete_principal": {"principal"},
-        }[kind]
-        missing = need - set(p)
+        need, optional = self._SHAPES[kind]
+        missing = set(need) - set(p)
         if missing:
             raise ValidationError(f"payload missing {sorted(missing)}")
+        unknown = set(p) - set(need) - set(optional)
+        if unknown:
+            raise ValidationError(f"payload has unknown fields {sorted(unknown)}")
+        for key, typ in {**need, **optional}.items():
+            if key in p and (not isinstance(p[key], typ) or (isinstance(p[key], bool) and typ is not bool)):
+                raise ValidationError(f"payload field {key!r} has the wrong type")
+        if kind == "update_role" and "permissions" not in p and "sensitive" not in p:
+            raise ValidationError("update_role must change permissions or sensitive")
         return p
 
     def request(self, org_id: str, kind: str, payload: dict, *, requested_by: str, required: int | None = None) -> dict:
         payload = self._validate_payload(kind, payload)
         core = self.core
-        required = required or core.settings.approvals_required
-        if required < core.settings.approvals_required:
-            raise ValidationError("cannot require fewer approvals than the organization minimum")
+        required = core.settings.approvals_required if required is None else required
+        if not isinstance(required, int) or isinstance(required, bool) or not core.settings.approvals_required <= required <= 10:
+            raise ValidationError(f"required approvals must be an integer between {core.settings.approvals_required} and 10")
         now = core.clock.now()
         with core.db.tx() as tx:
             org = tx.one("SELECT state FROM orgs WHERE id=?", (org_id,))
@@ -100,6 +115,7 @@ class ApprovalService:
             raise ValidationError("decision must be approve or reject")
         core = self.core
         now = core.clock.now()
+        denied: PermissionDenied | None = None  # raised after commit so the security event is not rolled back with the error
         with core.db.tx() as tx:
             row = tx.one("SELECT * FROM approvals WHERE id=? AND org_id=?", (rid, org_id))
             if row is None:
@@ -111,10 +127,13 @@ class ApprovalService:
                 core.audit.record(tx, org_id, "system", "approval.expire", rid, {})
                 result = "expired"
             elif approver == row["requested_by"]:
-                raise PermissionDenied("the requester cannot approve their own change")
+                core.events.emit(tx, org_id, "admin_denied", principal_id=approver, detail={"action": "approval.self_decide", "approval": rid})
+                denied = PermissionDenied("the requester cannot approve their own change")
+                result = "denied"
             elif not core.authorizer.holds(tx, org_id, approver, "org.approvals.approve", f"org:{org_id}"):
-                core.events.emit(tx, org_id, "admin_denied", principal_id=approver, detail={"action": "org.approvals.approve"})
-                raise PermissionDenied("approver lacks org.approvals.approve")
+                core.events.emit(tx, org_id, "admin_denied", principal_id=approver, detail={"action": "org.approvals.approve", "approval": rid})
+                denied = PermissionDenied("approver lacks org.approvals.approve")
+                result = "denied"
             elif tx.one("SELECT 1 FROM approval_votes WHERE approval_id=? AND approver=?", (rid, approver)):
                 raise Conflict("already voted")
             else:
@@ -131,6 +150,8 @@ class ApprovalService:
                         self._execute(tx, row)
                         result = "executed"
             out = self._public(tx, tx.one("SELECT * FROM approvals WHERE id=?", (rid,)))
+        if denied is not None:
+            raise denied
         if result == "expired":
             raise StateError("approval expired")
         return out
