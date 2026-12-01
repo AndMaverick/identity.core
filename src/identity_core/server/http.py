@@ -56,8 +56,10 @@ class _Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server: _Server  # type: ignore[assignment]
 
-    def version_string(self) -> str:
-        return "identity.core"
+    def send_response(self, code: int, message: str | None = None) -> None:
+        """Like the stdlib, but with no `Server` header: software and version are not advertised."""
+        self.send_response_only(code, message)
+        self.send_header("Date", self.date_time_string())
 
     def setup(self) -> None:
         self.timeout = self.server.app.core.settings.request_timeout
