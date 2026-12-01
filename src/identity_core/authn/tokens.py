@@ -7,13 +7,14 @@ decides the algorithm), signature, registered claims, token type, then the state
 
 from __future__ import annotations
 
+import hashlib
 import json
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from ..crypto import jws
 from ..errors import TokenError
-from ..util import new_id
+from ..util import b64u_encode, new_id
 
 if TYPE_CHECKING:
     from ..core import Core
@@ -80,8 +81,13 @@ class TokenService:
         return self._sign(claims, ACCESS_TYP), claims
 
     def issue_id_token(self, principal_row, *, client_id: str, nonce: str | None, amr: list[str], auth_time: float,
-                       at_hash: str | None = None) -> str:
+                       access_token: str | None = None) -> str:
+        """`access_token`, when given, is bound into the id token as `at_hash` (OIDC Core 3.1.3.6).
+
+        The hash follows the signing algorithm: SHA-256 for ES256, SHA-512 for EdDSA (Ed25519), left half in both cases.
+        """
         s, now = self.core.settings, self.core.clock.now()
+        kid, alg, key = self.core.keyring.signing_key()  # one resolution: the hash and the signature use the same key
         claims: dict[str, Any] = {
             "iss": s.issuer, "sub": principal_row["id"], "aud": client_id, "iat": int(now), "nbf": int(now),
             "exp": int(now) + s.id_token_ttl, "auth_time": int(auth_time), "amr": amr, "org": principal_row["org_id"],
@@ -89,9 +95,11 @@ class TokenService:
         }
         if nonce:
             claims["nonce"] = nonce
-        if at_hash:
-            claims["at_hash"] = at_hash
-        return self._sign(claims, ID_TYP)
+        if access_token:
+            digest = hashlib.sha512 if alg == "EdDSA" else hashlib.sha256
+            h = digest(access_token.encode("ascii")).digest()
+            claims["at_hash"] = b64u_encode(h[: len(h) // 2])
+        return jws.sign(json.dumps(claims, separators=(",", ":"), sort_keys=True).encode(), alg=alg, key=key, kid=kid, typ=ID_TYP)
 
     def issue_for_session(self, tx, session_row, principal_row, *, scope: str = "", amr: list[str] | None = None,
                           client_id: str | None = None, with_refresh: bool = True, family_id: str | None = None,

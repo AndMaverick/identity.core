@@ -55,8 +55,12 @@ def parse_scope(scope: Any) -> list[str]:
 
 
 def _redirect_ok(uri: str) -> bool:
+    # Printable ASCII only: control characters (header injection), spaces and unencoded non-ASCII are refused.
+    if not uri.isascii() or not all(0x21 <= ord(ch) <= 0x7E for ch in uri) or len(uri) > 2048:
+        return False
     try:
         u = urlsplit(uri)
+        _ = u.port  # raises ValueError for a non-numeric or out-of-range port
     except ValueError:
         return False
     if u.fragment or not u.netloc or u.username or u.password or "*" in uri:
@@ -73,6 +77,7 @@ def pkce_challenge(verifier: str) -> str:
 class OAuthService:
     def __init__(self, core: Core):
         self.core = core
+        self._dummy_mac = core.vault.mac("client-secret", "no-such-client")
 
     # ------------------------------------------------------------------ clients
     def register_client(self, org_id: str, name: str, *, kind: str, redirect_uris: list[str] | None = None,
@@ -119,13 +124,18 @@ class OAuthService:
         return row
 
     def _auth_client(self, tx, client_id: Any, client_secret: Any):
-        """Authenticate a client. Public clients present no secret; confidential clients must."""
+        """Authenticate a client. Public clients present no secret; confidential clients must.
+
+        The keyed comparison runs for every request, including unknown clients, so the work done does not
+        depend on whether the client exists.
+        """
         row = self._client(tx, client_id)
-        stored = row["secret_mac"] if row and row["secret_mac"] else self.core.vault.mac("client-secret", "none")
+        stored = row["secret_mac"] if row and row["secret_mac"] else self._dummy_mac
         presented = self.core.vault.mac("client-secret", client_secret if isinstance(client_secret, str) else "")
+        matches = consteq(stored, presented)
         if row is None or row["state"] != "active":
             raise OAuthError("invalid_client", "unknown or disabled client", status=401)
-        if row["kind"] == "confidential" and not consteq(stored, presented):
+        if row["kind"] == "confidential" and not matches:
             raise OAuthError("invalid_client", "client authentication failed", status=401)
         if row["kind"] == "public" and client_secret:
             raise OAuthError("invalid_client", "public clients must not present a secret", status=401)
@@ -200,7 +210,10 @@ class OAuthService:
         if not isinstance(params, dict):
             raise OAuthError("invalid_request", "malformed request")
         grant = params.get("grant_type")
-        cid = client_id or params.get("client_id")
+        body_cid = params.get("client_id")
+        if client_id is not None and body_cid is not None and body_cid != client_id:
+            raise OAuthError("invalid_request", "client_id in the body does not match the authenticated client")
+        cid = client_id or body_cid
         secret = client_secret if client_secret is not None else params.get("client_secret")
         if grant == "authorization_code":
             return self._code_grant(params, cid, secret, ip)
@@ -276,10 +289,9 @@ class OAuthService:
                     result = ts.to_dict()
                     scopes = row["scope"].split()
                     if "openid" in scopes:
-                        at_hash = b64u_encode(hashlib.sha256(ts.access_token.encode("ascii")).digest()[:16])
-                        idt = core.tokens.issue_id_token(prow, client_id=client["client_id"], nonce=row["nonce"], amr=amr,
-                                                         auth_time=parent["created_at"], at_hash=at_hash)
-                        result["id_token"] = idt
+                        result["id_token"] = core.tokens.issue_id_token(
+                            prow, client_id=client["client_id"], nonce=row["nonce"], amr=amr, auth_time=parent["created_at"],
+                            access_token=ts.access_token)
                     core.audit.record(tx, prow["org_id"], prow["id"], "oauth.code_exchange", client["client_id"], {"scope": row["scope"]})
         if failure:
             raise failure
