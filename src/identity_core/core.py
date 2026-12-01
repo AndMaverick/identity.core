@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from .admin.approvals import ApprovalService
+from .admin.provisioning import ScimService
 from .audit import AuditLog
 from .authn.federation import FederationService, Transport
 from .authn.login import AuthService
@@ -63,6 +64,7 @@ class Core:
         self.authz_repo = AuthzRepo(self)
         self.authorizer = Authorizer(self, cache_size=cache_size)
         self.approvals = ApprovalService(self)
+        self.scim = ScimService(self)
         self.ready = False
 
     @classmethod

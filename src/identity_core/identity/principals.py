@@ -114,11 +114,12 @@ class PrincipalService:
                                password_hash=pw_hash, attrs=attrs, external_id=external_id, actor=actor)
             return public(self.row(pid, tx))
 
-    def create_federated_user(self, org_id: str, username: str, *, email: str | None, display_name: str, actor: str) -> dict:
+    def create_federated_user(self, org_id: str, username: str, *, email: str | None, display_name: str, actor: str,
+                              external_id: str | None = None) -> dict:
         """Active user with no password (authenticates only through a federation link)."""
         with self.core.db.tx() as tx:
             pid = self._insert(tx, org_id, "user", username, email=email, display_name=display_name, state="active",
-                               password_hash=None, attrs=None, external_id=None, actor=actor)
+                               password_hash=None, attrs=None, external_id=external_id, actor=actor)
             return public(self.row(pid, tx))
 
     def create_service(self, org_id: str, name: str, *, attrs: dict | None = None, actor: str = "system") -> tuple[dict, str]:
