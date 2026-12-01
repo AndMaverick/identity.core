@@ -189,7 +189,7 @@ def bench_core(quick: bool) -> dict:
         assert az.check_uncached(org, bob, "doc.read", "doc:d1").allowed
         # -- policy evaluation sweep
         out["policy"] = {}
-        for n in ((0, 10, 100) if quick else (0, 10, 100, 500)):
+        for n in ((0, 10, 100) if quick else (0, 10, 100, 499)):
             c2, w2 = build(tempfile.mkdtemp(prefix="idcore-bench-pol-", dir=tmp), 0)
             put_policy(c2, w2["org"], n)
             c2.authz_repo.put_resource(w2["org"], "report:r7", attrs={"tier": "gold"}, actor="bench")
