@@ -38,7 +38,7 @@ def measure_tree(base: Path) -> dict:
 
 
 def count_tests() -> int | None:
-    r = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider"], cwd=ROOT, capture_output=True, text=True)
+    r = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "-o", "addopts=", "-p", "no:cacheprovider"], cwd=ROOT, capture_output=True, text=True)
     m = re.search(r"(\d+) tests? collected", r.stdout)
     return int(m.group(1)) if m else None
 

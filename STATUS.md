@@ -1,48 +1,31 @@
 # identity.core status
 
-Checkpoint, not a release. Newly developed software; no production use. All numbers below were measured in this working tree.
+Final state of round 3. Newly developed software; no production use; no independent review. All numbers were measured in this working tree (details: [DOSSIER.md](DOSSIER.md), [docs/TESTING.md](docs/TESTING.md), [docs/BENCHMARKS.md](docs/BENCHMARKS.md)).
 
 ## Measured
-- Test suite: 1,697 collected; 1,695 passed, 2 skipped (the skips are deliberate: destructive session routes in the generated matrix, covered elsewhere). `IDENTITY_FUZZ_EXAMPLES=40 python -m pytest` takes about 60 seconds on a shared 2 CPU machine (Python 3.13).
-- Source: 9,977 lines under `src/`, 7,526 lines under `tests/` (wc -l, includes blank lines and comments).
-- Coverage, branch coverage, bandit, pip-audit, mypy, ruff, benchmarks: unmeasured so far. No coverage figure is claimed.
+- Source: 52 files, 10,035 lines (8,414 code lines), 115 classes, 733 functions under `src/`. Tests: 30 files, 8,395 lines (6,663 code lines), 20 classes, 741 functions. `python tools/measure.py`.
+- Tests: 1,767 collected. Full run with coverage at the default fuzz budget (150 examples per property): 1,763 passed, 2 skipped (deliberate), 2 deselected, 70 s. Fuzz run at 5,000 examples per property: 16 of 16 passed, 97.66 s (once).
+- Coverage: statements 95.60 percent, branches 89.22 percent, combined 93.98 percent.
+- ruff and mypy: clean. bandit: 0 findings with the 15 individually justified suppressions honoured. pip-audit: no known vulnerabilities in the locked set at the time of the run (needs network; not re-run offline).
+- Benchmarks (2 CPU shared machine, production Argon2id parameters, load average 3.4 to 7.7): login about 315 ms, token verify 0.12 ms, authorization 0.14 ms uncached and 0.004 ms cached, HTTP round trip 0.17 to 0.5 ms. See BENCHMARKS.md for conditions.
 
-## Implemented and verified by tests
-- Persistence: SQLite (WAL), ordered migrations 0001 to 0004 with checksums, single-writer process lock, online backup.
-- Key vault, JWS/JWK over `cryptography` (ES256, EdDSA sign and verify, RS256 verify only) checked against published RFC vectors; signing key ring with staging, rotation with overlap, revocation, JWKS.
-- Token verification adversarial suite (alg none, HS* confusion, header versus key alg, kid, expiry, nbf, aud, iss, typ, revocation, session, account and org state, epoch).
-- Argon2id passwords, lockout, TOTP and recovery codes, refresh rotation with reuse detection, sessions, recovery and invitation, service identities with two-secret rotation.
-- Organizations, groups, lifecycle; authorization (RBAC, ABAC, ReBAC tuples, policies with versioning, guardrails, delegation, cache with invalidation, simulate, explain).
-- Approvals workflow with dedicated tests (strict payload shapes, self-approval refused, distinct approvers, expiry, denial recorded as security events).
-- OAuth 2.0 and OIDC provider: code with PKCE S256 only, exact redirect matching (CRLF and non-ASCII refused), single-use codes with replay revoking the grant, client credentials, refresh, revoke, introspect, userinfo, discovery, at_hash, constant-work client authentication.
-- OIDC relying-party federation (state, nonce, PKCE, algorithm allowlist, SSRF-hardened transport, JIT provisioning, opt-in linking, RFC 9207 issuer check) with a simulated IdP in `tests/support/idp.py`.
-- SCIM 2.0 subset (Users, Groups, filters, PATCH, ETags, If-Match, bound provisioning credentials).
-- HTTP server: framework-free `App.handle`, routing with 120 routes, strict JSON and form parsing, per-class per-client rate limits, structured redacted logs, W3C trace context, Prometheus metrics by route template, security headers, graceful drain. Tested in-process (`tests/test_api.py`, 67 tests), by a matrix generated from the router over 10 actors (`tests/test_api_matrix.py`, 793 cases) and over real sockets (`tests/test_server_socket.py`, 28 tests: body limits, smuggling shapes, slow clients, load shedding, Expect 100-continue, forwarded-for trust, graceful shutdown).
-- CLI (`identity-core`: serve, migrate, keygen, check-config, org create/list, keys, audit-verify, prune, backup, restore) with 13 tests; secrets only via environment, file or stdin.
-- Python client (`client.py`): https or loopback only, redirects never followed, transparent refresh, bounded GET retries; tested against a live loopback server (16 tests).
-- Property-based fuzzing (`tests/test_fuzz.py`): token parsing and mutation, algorithm confusion, JSON loader, SCIM filters, redirect and scope parsers, arbitrary HTTP requests, arbitrary bodies to every authenticated JSON route, token and authorize endpoints. Default 150 examples per property, set with `IDENTITY_FUZZ_EXAMPLES`; only 40 per property were run in the last full run.
-- Defects found and fixed with regression tests: non-string credentials raised TypeError; service secret MAC over the wrong input; Unicode digits crashed the expression lexer; resource depth dropped an ancestor deny; redirect URI with CRLF accepted; unknown-client path did less work than known-client; denial events lost on rollback; GET audit/verify returned 500 (wrong field name); organization bootstrap with a rejected administrator left a half-created organization (now one transaction, in both the CLI and the operator route); server software name advertised in a Server header.
+## Delivered
+Application and tests as in earlier rounds, plus: README, ARCHITECTURE (diagrams), PROTOCOLS, DATA_MODEL, API (generated, checked by a test), OPERATIONS, DEPLOYMENT, TROUBLESHOOTING, DEVELOPMENT, QUICKSTART, TESTING, BENCHMARKS, SECURITY (threat model), LIMITATIONS, CHANGELOG, NOTICE, 10 ADRs (retrospective), DOSSIER, Dockerfile, compose, systemd unit, CI workflow, lockfiles, CycloneDX SBOM with licences, `tools/measure.py`, `tools/gen_api_doc.py`, `tools/gen_sbom.py`, `bench/`.
 
-## Partial
-- Fuzzers have only been run at a small example budget; no long run has been done. No coverage-guided fuzzing.
-- Test helper edge: one test stub server prints a harmless connection reset to stderr.
+## Defects fixed this round
+Keep-alive responses delayed about 44 ms (Nagle); latent `None` dereferences and `assert`-as-check removed. No new authentication, authorization or tenant-isolation defect was found by the new OAuth lifecycle, SCIM over HTTP, hierarchy and cross-tenant tests. Earlier rounds' defects are listed in DOSSIER.md.
 
-## Not started
-Coverage and branch coverage measurement (target 85 percent or more, report the real figure), bandit, pip-audit, ruff and mypy runs with fixes or justifications, benchmarks under `bench/`, lockfile, Dockerfile, compose, CI workflow, docs set (README is a stub; ARCHITECTURE, SECURITY and threat model, DEPLOYMENT, SCIM, OAuth, API reference, LIMITATIONS, operations including backup and restore), ADRs under `docs/adr/` (db.py refers to `0002-sqlite-persistence.md`), licence and dependency inventory, `tools/` measurement script, DOSSIER.md.
-
-## Next steps in order
-1. `coverage run -m pytest` with branch coverage; report the real figure; add tests for the gaps.
-2. bandit, ruff, mypy; fix or justify each finding (ruff S105 false positives are expected). pip-audit if the network permits.
-3. A longer fuzz run (`IDENTITY_FUZZ_EXAMPLES=5000`), recorded with its duration.
-4. Benchmarks under `bench/` (login, token verify, authz check cached and uncached, HTTP round trip), reported as measured with hardware noted.
-5. Lockfile, Dockerfile, compose, CI.
-6. Docs set, ADRs, licence and dependency inventory, tools/ measurement script, DOSSIER.md; rewrite this file with final measured numbers.
+## Not done / limitations (full list in LIMITATIONS.md)
+- No outbox delivery path in the standalone server (recovery and invitation tokens are sealed but never sent unless embedded as a library).
+- Dockerfile, compose, systemd unit and CI workflow never executed (no container runtime or CI runner here).
+- Federation and SCIM tested only against simulators; no real IdP or SCIM client.
+- No independent review, penetration test, coverage-guided fuzzing, soak, crash-under-load or large-data tests; no master key rotation; single node; no TLS.
 
 ## Run
 ```
 python3 -m venv .venv && . .venv/bin/activate
-pip install -e . pytest pytest-cov hypothesis coverage bandit ruff mypy
-IDENTITY_FUZZ_EXAMPLES=40 python -m pytest
+pip install -r requirements-dev.lock && pip install --no-deps -e .
+python -m pytest
 ./tools/check_hygiene.sh
 identity-core keygen   # then export IDENTITY_CORE_MASTER_KEY and IDENTITY_CORE_OPERATOR_TOKEN
 identity-core serve
