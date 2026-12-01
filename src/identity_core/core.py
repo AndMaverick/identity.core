@@ -6,6 +6,7 @@ from pathlib import Path
 
 from .admin.approvals import ApprovalService
 from .audit import AuditLog
+from .authn.federation import FederationService, Transport
 from .authn.login import AuthService
 from .authn.mfa import MfaService
 from .authn.oauth import OAuthService
@@ -30,7 +31,7 @@ from .vault import KeyVault
 
 
 class Core:
-    def __init__(self, db: Database, vault: KeyVault, settings: Settings, clock: Clock | None = None, *, cache_size: int = 20_000):
+    def __init__(self, db: Database, vault: KeyVault, settings: Settings, clock: Clock | None = None, *, cache_size: int = 20_000, transport: Transport | None = None):
         self.db, self.vault, self.settings = db, vault, settings
         self.clock = clock or SystemClock()
         self.metrics = Metrics()
@@ -58,13 +59,15 @@ class Core:
         self.auth = AuthService(self)
         self.recovery = RecoveryService(self)
         self.oauth = OAuthService(self)
+        self.federation = FederationService(self, transport)
         self.authz_repo = AuthzRepo(self)
         self.authorizer = Authorizer(self, cache_size=cache_size)
         self.approvals = ApprovalService(self)
         self.ready = False
 
     @classmethod
-    def open(cls, settings: Settings, *, vault: KeyVault | None = None, clock: Clock | None = None, cache_size: int = 20_000) -> Core:
+    def open(cls, settings: Settings, *, vault: KeyVault | None = None, clock: Clock | None = None, cache_size: int = 20_000,
+             transport: Transport | None = None) -> Core:
         settings.validate()
         if vault is None:
             if not settings.master_key:
@@ -74,7 +77,7 @@ class Core:
             Path(settings.db_path).parent.mkdir(parents=True, exist_ok=True)
         db = open_database(settings.db_path, synchronous=settings.synchronous)
         try:
-            core = cls(db, vault, settings, clock, cache_size=cache_size)
+            core = cls(db, vault, settings, clock, cache_size=cache_size, transport=transport)
             core.keyring.bootstrap()
         except BaseException:
             db.close()
