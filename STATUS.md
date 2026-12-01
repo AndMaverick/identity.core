@@ -4,7 +4,7 @@ Final state of round 3. Newly developed software; no production use; no independ
 
 ## Measured
 - Source: 52 files, 10,035 lines (8,414 code lines), 115 classes, 733 functions under `src/`. Tests: 30 files, 8,395 lines (6,663 code lines), 20 classes, 741 functions. `python tools/measure.py`.
-- Tests: 1,767 collected. Full run with coverage at the default fuzz budget (150 examples per property): 1,763 passed, 2 skipped (deliberate), 2 deselected, 70 s. Fuzz run at 5,000 examples per property: 16 of 16 passed, 97.66 s (once).
+- Tests: 1,767 collected. Final full run (no coverage, default fuzz budget of 150 examples per property, after all documents existed): 1,765 passed, 2 skipped (deliberate), 61 s. The coverage run, made before the last two documents existed, deselected the 2 document-link tests: 1,763 passed, 70 s. Fuzz run at 5,000 examples per property: 16 of 16 passed, 97.66 s (once).
 - Coverage: statements 95.60 percent, branches 89.22 percent, combined 93.98 percent.
 - ruff and mypy: clean. bandit: 0 findings with the 15 individually justified suppressions honoured. pip-audit: no known vulnerabilities in the locked set at the time of the run (needs network; not re-run offline).
 - Benchmarks (2 CPU shared machine, production Argon2id parameters, load average 3.4 to 7.7): login about 315 ms, token verify 0.12 ms, authorization 0.14 ms uncached and 0.004 ms cached, HTTP round trip 0.17 to 0.5 ms. See BENCHMARKS.md for conditions.

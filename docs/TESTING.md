@@ -7,7 +7,8 @@ Everything on this page was measured in this working tree (Python 3.13, 2 vCPU s
 | Item | Result |
 |---|---|
 | Tests collected | 1,767 (`python tools/measure.py --tests`) |
-| Last full run (default fuzz budget, 150 examples per property, coverage on) | 1,763 passed, 2 skipped, 2 deselected, 70 s |
+| Final full run (default fuzz budget, 150 examples per property, all documents present) | 1,765 passed, 2 skipped, 61 s |
+| Coverage run (made before the last two documents existed, so 2 document-link tests were deselected) | 1,763 passed, 2 skipped, 2 deselected, 70 s |
 | Long fuzz run (`IDENTITY_FUZZ_EXAMPLES=5000`, the 16 tests in `tests/test_fuzz.py`) | 16 passed in 97.66 s, run once |
 | Statement coverage | 95.60 percent (7,428 statements, 327 missed) |
 | Branch coverage | 89.22 percent (2,524 branches, 272 missed, 250 partial) |

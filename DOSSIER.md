@@ -45,7 +45,8 @@ Methodology is in [docs/TESTING.md](docs/TESTING.md): published-vector tests for
 | Item | Result |
 |---|---|
 | Tests collected | 1,767 |
-| Final full run with coverage, default fuzz budget (150 examples per property) | 1,763 passed, 2 skipped (deliberate), 2 deselected, 70 s |
+| Final full run, default fuzz budget (150 examples per property), all documents present | 1,765 passed, 2 skipped (deliberate), 61 s |
+| Coverage run (made before the last two documents existed, so 2 document-link tests were deselected) | 1,763 passed, 2 skipped, 2 deselected, 70 s |
 | Long fuzz run, 5,000 examples per property | 16 of 16 passed, 97.66 s, run once |
 | ruff (E, F, W, B, S, UP, I), mypy | 0 findings, 0 errors over 52 source files |
 | bandit | 0 findings with suppressions; 15 low or medium findings without them, each suppressed at its site with a reason |
