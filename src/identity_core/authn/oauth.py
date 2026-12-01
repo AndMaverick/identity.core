@@ -119,6 +119,12 @@ class OAuthService:
                 raise NotFound("client not found")
             self.core.audit.record(tx, org_id, actor, f"oauth.client.{state}", client_id, {})
 
+    def list_clients(self, org_id: str) -> list[dict]:
+        """Client registrations for an organization. Never includes secret material."""
+        return [{"client_id": r["client_id"], "name": r["name"], "kind": r["kind"], "redirect_uris": json.loads(r["redirect_uris"]),
+                 "scopes": json.loads(r["scopes"]), "state": r["state"], "created_at": r["created_at"]}
+                for r in self.core.db.all("SELECT * FROM oauth_clients WHERE org_id=? ORDER BY created_at, rowid", (org_id,))]
+
     def _client(self, tx, client_id: Any):
         row = tx.one("SELECT * FROM oauth_clients WHERE client_id=?", (client_id,)) if isinstance(client_id, str) else None
         return row
@@ -310,6 +316,40 @@ class OAuthService:
         except IdentityError as exc:
             raise OAuthError("invalid_grant", "refresh token is invalid or expired") from exc
         return ts.to_dict()
+
+    # ------------------------------------------------------------------ revocation and introspection
+    def revoke(self, token: Any, *, client_id: str | None, client_secret: str | None = None) -> None:
+        """RFC 7009. A client may only revoke tokens that were issued to it; anything else is a silent no-op."""
+        core = self.core
+        with core.db.snapshot() as tx:
+            client = self._auth_client(tx, client_id, client_secret)
+        rid, raw = split_token(token)
+        if rid.startswith("rt_"):
+            with core.db.tx() as tx:
+                row = tx.one("SELECT * FROM refresh_tokens WHERE id=?", (rid,))
+                if row and consteq(row["secret_mac"], core.vault.mac("refresh", raw)) and row["client_id"] == client["client_id"]:
+                    tx.execute("UPDATE refresh_tokens SET state='revoked' WHERE family_id=?", (row["family_id"],))
+                    core.sessions.revoke(tx, row["session_id"], "oauth_revoke")
+                    core.audit.record(tx, client["org_id"], client["client_id"], "oauth.revoke.refresh", rid, {})
+            return
+        try:
+            claims = core.tokens.verify_signed(token) if isinstance(token, str) else None
+        except Exception:
+            claims = None
+        if claims and claims.get("client_id") == client["client_id"]:
+            core.tokens.revoke(token, actor=client["client_id"])
+
+    def introspect(self, token: Any, *, client_id: str | None, client_secret: str | None = None) -> dict:
+        """RFC 7662. Only confidential clients may introspect, and only tokens of their own organization."""
+        core = self.core
+        with core.db.snapshot() as tx:
+            client = self._auth_client(tx, client_id, client_secret)
+        if client["kind"] != "confidential" or not isinstance(token, str):
+            raise OAuthError("invalid_client", "introspection requires a confidential client", status=401)
+        out = core.tokens.introspect(token)
+        if out.get("active") and out.get("org") != client["org_id"]:
+            return {"active": False}
+        return out
 
     # ------------------------------------------------------------------ discovery and userinfo
     def discovery(self, base_url: str | None = None) -> dict:

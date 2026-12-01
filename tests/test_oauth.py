@@ -731,3 +731,55 @@ def test_error_responses_never_leak_internals(env):
     for e in errs:
         assert e.code == "invalid_grant" and "Traceback" not in str(e) and "sqlite" not in str(e).lower() and out["code"] not in str(e)
     assert {e.status for e in errs} == {400}
+
+
+# ================================================================== revocation, introspection, listing
+def test_client_listing_is_org_scoped_and_secret_free(env, core, world):
+    other = env.o.register_client(world.b, "theirs", kind="confidential", redirect_uris=[CB], actor="t")
+    mine = env.o.list_clients(world.a)
+    assert {c["client_id"] for c in mine} == {env.pub["client_id"], env.conf["client_id"]}
+    assert other["client_id"] not in str(mine) and env.conf["client_secret"] not in str(mine) and "secret_mac" not in str(mine)
+    assert [c["client_id"] for c in env.o.list_clients(world.b)] == [other["client_id"]]
+
+
+def test_revoking_a_refresh_token_ends_the_grant_and_its_access_token(env, core):
+    client, _, tok = env.full_flow(env.conf)
+    env.o.revoke(tok["refresh_token"], client_id=client["client_id"], client_secret=client["client_secret"])
+    assert code_error(env.o.token, {"grant_type": "refresh_token", "refresh_token": tok["refresh_token"]}, client_id=client["client_id"],
+                      client_secret=client["client_secret"]).code == "invalid_grant"
+    with pytest.raises(TokenError):
+        core.tokens.verify_access(tok["access_token"])
+
+
+def test_revoking_an_access_token_and_silent_noops(env, core, world):
+    client, _, tok = env.full_flow(env.conf)
+    other = env.o.register_client(world.a, "other", kind="confidential", redirect_uris=[CB], actor="t")
+    for victim_token in (tok["access_token"], tok["refresh_token"]):
+        env.o.revoke(victim_token, client_id=other["client_id"], client_secret=other["client_secret"])  # not its token: nothing happens
+    assert core.tokens.verify_access(tok["access_token"]) and core.auth.refresh(tok["refresh_token"])
+    for junk in ("garbage", "", None, 5, tok["access_token"][:-3], "rt_x.y"):
+        env.o.revoke(junk, client_id=client["client_id"], client_secret=client["client_secret"])  # RFC 7009: still 200
+    _, _, tok2 = env.full_flow(env.conf, who=env.login("acme", "alice"))
+    env.o.revoke(tok2["access_token"], client_id=client["client_id"], client_secret=client["client_secret"])
+    with pytest.raises(TokenError) as e:
+        core.tokens.verify_access(tok2["access_token"])
+    assert e.value.reason == "revoked"
+
+
+def test_revocation_requires_client_authentication(env):
+    client, _, tok = env.full_flow(env.conf)
+    for cid, sec in ((client["client_id"], None), (client["client_id"], "wrong"), ("cli_ghost", "x"), (None, None)):
+        assert code_error(env.o.revoke, tok["refresh_token"], client_id=cid, client_secret=sec).code == "invalid_client"
+
+
+def test_introspection_is_for_confidential_clients_within_their_org(env, core, world):
+    client, _, tok = env.full_flow(env.conf)
+    out = env.o.introspect(tok["access_token"], client_id=client["client_id"], client_secret=client["client_secret"])
+    assert out["active"] is True and out["sub"] == env.alice["id"] and out["client_id"] == client["client_id"] and "te" not in out
+    assert env.o.introspect("garbage", client_id=client["client_id"], client_secret=client["client_secret"]) == {"active": False}
+    assert code_error(env.o.introspect, tok["access_token"], client_id=env.pub["client_id"]).code == "invalid_client"  # public clients may not
+    assert code_error(env.o.introspect, tok["access_token"], client_id=client["client_id"], client_secret="bad").code == "invalid_client"
+    theirs = env.o.register_client(world.b, "theirs", kind="confidential", redirect_uris=[CB], actor="t")
+    assert env.o.introspect(tok["access_token"], client_id=theirs["client_id"], client_secret=theirs["client_secret"]) == {"active": False}
+    core.auth.logout(core.tokens.verify_access(tok["access_token"]).session_id)
+    assert env.o.introspect(tok["access_token"], client_id=client["client_id"], client_secret=client["client_secret"]) == {"active": False}

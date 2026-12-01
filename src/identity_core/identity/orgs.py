@@ -18,7 +18,7 @@ _TRANSITIONS = {"active": {"suspended", "deleted"}, "suspended": {"active", "del
 
 SEED_ROLES: dict[str, tuple[list[str], bool]] = {
     "org_admin": (["org.*"], True),
-    "user_admin": (["org.users.*", "org.groups.*", "org.members.*", "org.sessions.*"], False),
+    "user_admin": (["org.users.*", "org.groups.*", "org.members.*", "org.sessions.*", "org.approvals.request", "org.approvals.read"], False),
     "auditor": (["org.audit.read", "org.events.read", "org.sessions.read", "org.users.read", "org.groups.read", "org.roles.read", "org.policy.read"], False),
     "approver": (["org.approvals.read", "org.approvals.approve"], False),
 }

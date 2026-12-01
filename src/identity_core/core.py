@@ -66,6 +66,7 @@ class Core:
         self.approvals = ApprovalService(self)
         self.scim = ScimService(self)
         self.ready = False
+        self.draining = False  # set by the server on shutdown: readiness fails and new requests are refused
 
     @classmethod
     def open(cls, settings: Settings, *, vault: KeyVault | None = None, clock: Clock | None = None, cache_size: int = 20_000,
