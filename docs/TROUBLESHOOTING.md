@@ -1,0 +1,24 @@
+# Troubleshooting
+
+| Symptom | Cause | What to do |
+|---|---|---|
+| `error: IDENTITY_CORE_MASTER_KEY is required` | Secret not in the environment | Export it, or use the env file of the unit or container. `identity-core keygen` makes a new pair (for a new deployment only). |
+| `IDENTITY_CORE_OPERATOR_TOKEN must be at least 32 characters` | Short operator token | Use the generated value. |
+| `database ... is open in another process` | The single-writer lock: a server (or another CLI command) holds the database | Stop the server, or use the HTTP operator routes instead of the CLI (see OPERATIONS). `backup` works online; `restore` needs the server stopped. |
+| `migration NNNN_name was modified after being applied` / `database has migrations unknown to this release` | Checksums differ, or the database is newer than the software | Never edit applied migrations; upgrade the software to the release that wrote the database. Restore a backup if the file was altered. |
+| Everything returns `401 invalid_token` after a restart or restore | Different master key (signing keys cannot be unsealed, MACs differ), or the database was restored from before the tokens were issued | Use the original master key. After a restore users must sign in again. |
+| `401 invalid_token` right after login with a correct token | `issuer` or `audience` setting changed, token expired (`access_ttl` 600 s), clock skew above `clock_leeway` (5 s), or the account/session/organization became inactive | Compare `iss` in the token with the `issuer` setting; check NTP; check `GET /v1/orgs/{org}/events`. The response never states which check failed; the internal reason is counted in `identity_token_rejected_total`. |
+| `403 forbidden` with `details.action` | The caller lacks that permission on the organization | Grant a role containing it (`/assignments`), or look for an explicit deny: `POST /v1/orgs/{org}/authz/check` with the caller as `subject`, the missing permission as `action` and `org:<org id>` as `resource` returns the matched statements and an explanation. |
+| `404` on a tenant route that exists | The `{org}` in the path is not the caller's own organization, or the id belongs to another tenant (deliberately indistinguishable from missing) | Use the caller's organization id (`GET /v1/me`). |
+| `409 approval_required` | The operation is sensitive and needs a second administrator | Create the request (`/approvals`), approve with a different administrator holding `org.approvals.approve`. |
+| `429` on login with `Retry-After` | Rate limit (per client address) or account lockout (5 failures, doubling from 30 s) | Wait for `Retry-After`; behind a proxy without `trust_forwarded_for` all clients share one bucket. A successful password recovery clears a lockout. |
+| `503` with `Retry-After: 1` | The server is draining, or the connection cap (`max_connections`, 128) shed the request | Retry; raise capacity or put a limiting proxy in front. |
+| `/readyz` is 503 but `/healthz` is 200 | Database not answering, no active signing key, or draining | Inspect `checks` in the body; `identity-core keys list`. |
+| Login takes 0.25 s or more | That is Argon2id at production parameters | Expected. Lowering parameters is refused below the floor; tests use `allow_weak_password_params`, production must not. |
+| Recovery or invitation message never arrives | The standalone server does not deliver mail; tokens are in the sealed outbox | See LIMITATIONS: integrate by calling `core.outbox.drain()` when embedding. |
+| SCIM `401` with a `WWW-Authenticate` header | Wrong or revoked `prv_` credential, administrator token used on SCIM, or the organization is suspended | Create a new credential (`POST /v1/orgs/{org}/provisioning/tokens`); repeated bad secrets for a real credential id raise `provisioning_denied` events. |
+| SCIM `400` for `attributes`, `sortBy`, or a filter | Unsupported feature, refused rather than ignored | See PROTOCOLS section 3. |
+| Federation callback fails | `state` expired or reused (default 600 s), `iss` mismatch, algorithm not on the allowlist, endpoint resolves to a private address, ID token claims wrong | `GET /v1/orgs/{org}/events?kind=federation_failure` shows the reason code; fix the provider registration. Private addresses are refused unless `federation_allow_private_networks` is set (test environments only). |
+| `audit-verify` reports a bad sequence | A row was modified, deleted, reordered or inserted, or the database was restored with a different master key | Compare with the last good backup; treat as a security incident until explained. |
+| Keep-alive requests take about 44 ms each | Fixed in this release (Nagle's algorithm with delayed ACK). If seen behind a proxy, check the proxy's own upstream settings (`TCP_NODELAY`) | |
+| Tests fail on `IDENTITY_FUZZ_EXAMPLES` | Not a setting for the server; it only controls the property-based tests | Unset it for the default (150). |

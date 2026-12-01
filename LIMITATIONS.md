@@ -18,7 +18,7 @@ Stated plainly so a reviewer does not have to find them. Items are grouped by wh
 - **No TLS.** Terminate TLS in front of the server.
 - **Python `http.server`** with a thread per connection; adequate for the measured load, not hardened for hostile high-volume traffic. A reverse proxy should enforce connection and request-rate limits as well.
 - **No login, consent, account management or recovery UI.** The OAuth authorize endpoint expects an already authenticated bearer session.
-- **Mail is not sent.** Recovery and invitation tokens are written to an encrypted outbox table (`notifications`); delivery is the integrator's job, and no endpoint or CLI command exposes the outbox contents.
+- **Mail is not sent, and the standalone server has no delivery path.** Recovery and invitation tokens are written to an encrypted outbox table (`notifications`). Handing them to a delivery worker is the library call `core.outbox.drain()`; no HTTP route or CLI command exposes it (the CLI cannot open the database while `serve` holds the single-writer lock). Recovery and invitation therefore work end to end only when identity.core is embedded as a library by an integrator that drains the outbox; with `identity-core serve` alone, the tokens are generated and sealed but never delivered. This is the most significant functional gap of the release and the first item of remaining work.
 - **`OrgService.reparent` and the organization `attrs` are library-only**: no HTTP route or CLI command moves an organization.
 - **No master key rotation.** Changing the master key invalidates all sealed data and stored secret hashes.
 

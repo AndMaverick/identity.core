@@ -1,0 +1,26 @@
+# Changelog
+
+All dates are the dates of the commits in this repository's history (`git log`). Nothing has been released or deployed; `0.1.0` is the version in `pyproject.toml`.
+
+## Round 3 (completion): measurement, hardening, documentation
+
+Fixed
+- Every keep-alive response was delayed by about 40 ms (44 ms measured) because headers and body were sent as two writes with Nagle's algorithm enabled; `TCP_NODELAY` is now set on accepted connections. Regression test `test_keep_alive_requests_are_not_delayed_by_nagle_and_delayed_ack`. Median HTTP round trip: 44 ms before, 0.17 to 0.5 ms after (see docs/BENCHMARKS.md).
+- Latent `None` dereferences made explicit (session row lookup in token verification, provisioning credential row, service secret row); `assert` statements in request handling replaced by explicit invariant checks that survive `python -O`.
+
+Changed
+- `Ctx.org` and `Ctx.actor` replace 98 `# type: ignore` comments in the route modules; the whole of `src/` is clean under `mypy` and `ruff`; bandit reports nothing unsuppressed and every suppression carries its reason on the line.
+- Typed `Tx.agg`/`Database.agg` for rows that must exist.
+
+Added
+- Tests: SCIM end to end over HTTP (`tests/test_scim_http.py`), OAuth lifecycle and cross-tenant behaviour (`tests/test_oauth_lifecycle.py`), organization hierarchy and reparenting (`tests/test_org_hierarchy.py`), documentation consistency (`tests/test_docs.py`).
+- `bench/bench_identity.py` (reproducible benchmarks, production Argon2id parameters), `tools/measure.py`, `tools/gen_api_doc.py`, `tools/gen_sbom.py`.
+- Documentation set, ADRs, SBOM (CycloneDX 1.5), dependency licence inventory, lock files, Dockerfile, compose file, systemd unit, CI workflow (the packaging files are untested, see LIMITATIONS).
+
+## Round 2 (HTTP, federation, SCIM, CLI, client, fuzzing)
+
+Commits `ee1d86b` to `cc6dd73`: HTTP server with 120 routes, rate limiting, metrics, logs and graceful drain; OAuth revoke and introspect; negative-authorization matrix; real-socket tests; Python client; CLI; property-based fuzzers; SCIM 2.0; OIDC relying party federation. Defects found and fixed in this round are listed in [STATUS.md](STATUS.md) and [DOSSIER.md](DOSSIER.md).
+
+## Round 1 (foundation, authorization, OAuth provider)
+
+Commits `35a20e9` to `1af68d1`: SQLite persistence with migrations, key vault, JWS and key ring, audit chain, identity and authentication services, authorization engine (RBAC, hierarchy, ABAC, ReBAC, delegation, policy versioning, cache), OAuth 2.0 / OIDC provider, approvals.
