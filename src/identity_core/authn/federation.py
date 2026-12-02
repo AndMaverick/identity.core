@@ -225,6 +225,12 @@ class FederationService:
         check_name(name, "provider name")
         _https_or_loopback(issuer, "issuer")
         check_str(client_id, "client_id", max_len=256)
+        for what, val in (("client_secret", client_secret), ("jwks_uri", jwks_uri)):
+            if val is not None and not isinstance(val, str):
+                raise ValidationError(f"{what} must be a string")
+        for what, lst in (("scopes", scopes), ("allowed_algs", allowed_algs), ("allowed_email_domains", allowed_email_domains)):
+            if lst is not None and (not isinstance(lst, list) or not all(isinstance(x, str) for x in lst)):
+                raise ValidationError(f"{what} must be a list of strings")
         for what, url in (("redirect_uri", redirect_uri), ("authorization_endpoint", authorization_endpoint), ("token_endpoint", token_endpoint)):
             _https_or_loopback(url, what)
         if (jwks is None) == (jwks_uri is None):

@@ -199,7 +199,7 @@ class Evaluator:
                     near.append({"statement": label, "effect": st.effect, "why": f"condition `{st.condition_src}` was false"})
 
         # -- ReBAC
-        ns = rd.namespace(req.org_id, rtype)
+        ns = rd.namespace(req.org_id, rtype) if rtype != "org" else None  # the administration plane is never relation-defined
         if ns is not None and req.action in ns.actions:
             rule = ns.actions[req.action]
             checker = rebac.Checker(rd, req.org_id, pid, groups, self._ns(rd))
@@ -277,7 +277,9 @@ class Authorizer:
         return token
 
     def _parse_zookie(self, token: str, org_id: str) -> int:
-        body, _, mac = (token or "").partition(".")
+        if not isinstance(token, str):
+            raise ValidationError("invalid consistency token", code="invalid_zookie")
+        body, _, mac = token.partition(".")
         if not body or not consteq(self.core.vault.mac("zookie", body)[:32], mac):
             raise ValidationError("invalid consistency token", code="invalid_zookie")
         try:
@@ -344,6 +346,8 @@ class Authorizer:
     def check_many(self, org_id: str, queries: list[dict], *, at_least: str | None = None) -> list[Decision]:
         if len(queries) > 200:
             raise ValidationError("at most 200 checks per batch")
+        if not all(isinstance(q, dict) for q in queries):
+            raise ValidationError("each query must be an object")
         return [self.check(org_id, q.get("subject", ""), q.get("action", ""), q.get("resource", ""), q.get("context"), at_least=at_least) for q in queries]
 
     def expand(self, org_id: str, obj: str, relation: str, *, max_depth: int = 8) -> dict:
@@ -361,6 +365,8 @@ class Authorizer:
         from .repo import SimulationRollback
 
         core = self.core
+        if not all(isinstance(q, dict) for q in queries) or not all(isinstance(c, dict) for c in changes):
+            raise ValidationError("changes and queries must be lists of objects")
         qs = [(q.get("subject", ""), q.get("action", ""), q.get("resource", ""), sanitize_context(q.get("context"))) for q in queries]
         result: dict[str, Any] = {}
         try:

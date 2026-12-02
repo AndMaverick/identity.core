@@ -245,7 +245,7 @@ class Ctx:
         raw = self.req.q1("limit")
         if raw is None:
             return default
-        if not raw.isdigit() or not 1 <= int(raw) <= maximum:
+        if not (raw.isascii() and raw.isdigit()) or not 1 <= int(raw) <= maximum:
             raise ValidationError(f"limit must be an integer in 1..{maximum}")
         return int(raw)
 

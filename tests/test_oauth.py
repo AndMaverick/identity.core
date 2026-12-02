@@ -756,7 +756,7 @@ def test_revoking_an_access_token_and_silent_noops(env, core, world):
     other = env.o.register_client(world.a, "other", kind="confidential", redirect_uris=[CB], actor="t")
     for victim_token in (tok["access_token"], tok["refresh_token"]):
         env.o.revoke(victim_token, client_id=other["client_id"], client_secret=other["client_secret"])  # not its token: nothing happens
-    assert core.tokens.verify_access(tok["access_token"]) and core.auth.refresh(tok["refresh_token"])
+    assert core.tokens.verify_access(tok["access_token"]) and core.auth.refresh(tok["refresh_token"], client_id=client["client_id"])
     for junk in ("garbage", "", None, 5, tok["access_token"][:-3], "rt_x.y"):
         env.o.revoke(junk, client_id=client["client_id"], client_secret=client["client_secret"])  # RFC 7009: still 200
     _, _, tok2 = env.full_flow(env.conf, who=env.login("acme", "alice"))

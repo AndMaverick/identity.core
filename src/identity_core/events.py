@@ -8,6 +8,7 @@ from typing import Any
 from .audit import scrub
 from .clock import Clock
 from .db import Database, Tx
+from .errors import ValidationError
 from .metrics import Metrics
 
 SEVERITY = {
@@ -53,6 +54,8 @@ class SecurityEvents:
     def query(self, org_id: str, *, kind: str | None = None, since: float | None = None,
               min_severity: str | None = None, limit: int = 100) -> list[dict]:
         order = {"info": 0, "warning": 1, "critical": 2}
+        if min_severity is not None and min_severity not in order:
+            raise ValidationError("min_severity must be info, warning or critical")
         sql = "SELECT * FROM security_events WHERE org_id=?"
         params: list[Any] = [org_id]
         if kind:

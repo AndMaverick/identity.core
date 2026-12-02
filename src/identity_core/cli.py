@@ -23,7 +23,7 @@ from typing import IO, Any
 from . import __version__
 from .config import Settings
 from .core import Core
-from .db import latest_version, open_database, schema_version
+from .db import create_private_file, latest_version, open_database, schema_version
 from .errors import DatabaseLockedError, IdentityError
 
 EXIT_OK, EXIT_FAIL, EXIT_USAGE = 0, 1, 2
@@ -192,6 +192,7 @@ def cmd_backup(args, out, stdin, env) -> int:
     if dest.exists():
         raise CliError(f"{dest} already exists; refusing to overwrite")
     dest.parent.mkdir(parents=True, exist_ok=True)
+    create_private_file(dest, exclusive=True)  # 0600 from the first byte; the SQLite backup then writes into this file
     try:
         db = open_database(s.db_path, synchronous=s.synchronous)
     except DatabaseLockedError:

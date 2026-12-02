@@ -20,6 +20,9 @@ MAX_DEPTH = 32
 MAX_VISITS = 4000
 MAX_RELATIONS = 64
 REL_RE = TYPE_RE
+# `org:<id>` is the resource every administration permission is checked against. A namespace for it would let a holder of
+# tuple-writing rights map administration actions onto relations of their own choosing, bypassing the approval workflow.
+RESERVED_TYPES = ("group", "org")
 
 
 class RebacLimit(Exception):
@@ -111,8 +114,8 @@ def compile_namespace(cfg: Any) -> Namespace:
     if not isinstance(cfg, dict) or set(cfg) - {"name", "relations", "actions"}:
         raise PolicyError("namespace config must have name, relations, actions")
     name = cfg.get("name")
-    if not isinstance(name, str) or not TYPE_RE.match(name) or name == "group":
-        raise PolicyError("namespace name must match [a-z][a-z0-9_]* and cannot be 'group'")
+    if not isinstance(name, str) or not TYPE_RE.match(name) or name in RESERVED_TYPES:
+        raise PolicyError("namespace name must match [a-z][a-z0-9_]* and cannot be 'group' or 'org' (reserved)")
     rels = cfg.get("relations")
     if not isinstance(rels, dict) or not rels or len(rels) > MAX_RELATIONS:
         raise PolicyError(f"relations must be a non-empty object (max {MAX_RELATIONS})")

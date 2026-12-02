@@ -10,11 +10,11 @@ import json
 import re
 from typing import TYPE_CHECKING, Any
 
-from ..errors import ApprovalRequired, Conflict, NotFound, StateError, ValidationError
+from ..errors import ApprovalRequired, Conflict, NotFound, PermissionDenied, StateError, ValidationError
 from ..util import check_str, new_id, norm_name
 from . import policy as pol
 from . import rebac
-from .patterns import check_action, check_action_pattern, check_ref, split_ref
+from .patterns import action_covers, check_action, check_action_pattern, check_ref, split_ref
 
 if TYPE_CHECKING:
     from ..core import Core
@@ -57,6 +57,8 @@ class AuthzRepo:
 
     def _subject(self, tx, org_id: str, subject: str) -> str:
         """Validate that `subject` is a live principal or a group of THIS organization."""
+        if not isinstance(subject, str):
+            raise ValidationError("subject must be a user, service or group id")
         if subject.startswith(("usr_", "svc_")):
             row = tx.one("SELECT org_id, state FROM principals WHERE id=?", (subject,))
             if row is None or row["org_id"] != org_id or row["state"] == "deleted":
@@ -80,6 +82,72 @@ class AuthzRepo:
     def _audit(self, tx, org_id: str, actor: str, action: str, target: str, detail: dict | None = None) -> None:
         self.core.audit.record(tx, org_id, actor, action, target, detail)
 
+
+    # ------------------------------------------------------------------ privilege ceiling
+    # Sensitive roles are gated by approval, but that gate only sees the flag its creator chose and only the direct
+    # assignment. These checks close the other routes to the same power: minting or widening a role, joining a group that
+    # carries a role, and taking over the credentials of a more privileged account. A caller that is itself an identity
+    # (user or service) may not hand out, or reach through, permissions it does not hold; system actors (the operator
+    # bootstrap, an executed approval, a provisioning credential) are not identities and are not subject to the ceiling.
+    @staticmethod
+    def is_identity(actor: str) -> bool:
+        return isinstance(actor, str) and actor.startswith(("usr_", "svc_"))
+
+    @staticmethod
+    def administrative(patterns: Any) -> set[str]:
+        """The patterns that can authorise an administration action (`*` and anything under `org.`). Application permissions
+        such as `doc.read` are what a tenant administrator exists to hand out, so they are outside the ceiling."""
+        return {p for p in patterns if p == "*" or p.split(".", 1)[0] == "org"}
+
+    def role_patterns(self, tx, org_id: str, subject: str, *, scope: str | None) -> set[str]:
+        """Allow-permission patterns `subject` receives from role assignments, directly or through its groups.
+
+        `scope=None` counts every assignment, including future-dated ones (what the subject holds or will hold: used for
+        targets). A string counts only assignments that are in force now and apply at organization level or at that
+        scope (what the subject can use today: used for actors).
+        """
+        now = self.core.clock.now()
+        owners = [subject, *sorted(self.core.groups.effective_groups(subject, tx=tx)[0])]
+        out: set[str] = set()
+        for owner in owners:
+            for r in tx.all("SELECT a.scope, a.not_before, a.expires_at, r.permissions FROM role_assignments a JOIN roles r ON r.id=a.role_id "
+                            "WHERE a.org_id=? AND a.subject=? AND a.effect='allow' AND r.org_id=?", (org_id, owner, org_id)):
+                if r["expires_at"] is not None and r["expires_at"] <= now:
+                    continue
+                if scope is not None and ((r["not_before"] is not None and r["not_before"] > now) or r["scope"] not in ("", scope, f"org:{org_id}")):
+                    continue
+                out.update(json.loads(r["permissions"]))
+        return out
+
+    def actor_covers(self, tx, org_id: str, actor: str, patterns: set[str] | list[str], *, scope: str = "") -> bool:
+        """Does `actor` itself hold every administrative permission pattern? Concrete actions are asked of the decision engine (so denies,
+        policies and delegations count); wildcards must be covered by a wildcard the actor holds."""
+        held: set[str] | None = None
+        for p in self.administrative(patterns):
+            if "*" in p:
+                if held is None:
+                    held = self.role_patterns(tx, org_id, actor, scope=scope)
+                if not any(action_covers(h, p) for h in held):
+                    return False
+            elif not self.core.authorizer.holds(tx, org_id, actor, p, f"org:{org_id}"):
+                return False
+        return True
+
+    def assert_may_grant(self, tx, org_id: str, actor: str, permissions: list[str] | set[str], *, scope: str = "", approved: Any = None, what: str) -> None:
+        """Refuse (as an approval-required change) a grant of permissions the acting identity does not itself hold."""
+        if isinstance(approved, ApprovalGrant) or not self.is_identity(actor) or not self.administrative(permissions):
+            return
+        if not self.actor_covers(tx, org_id, actor, permissions, scope=scope):
+            raise ApprovalRequired(f"{what} grants permissions the caller does not hold and requires an approved change request", details={"change": what})
+
+    def assert_not_above(self, tx, org_id: str, actor: str, target: str, *, what: str) -> None:
+        """Refuse to let an identity act on the credentials or membership of a subject holding permissions it does not hold."""
+        if not self.is_identity(actor) or actor == target:
+            return
+        needed = self.administrative(self.role_patterns(tx, org_id, target, scope=None))
+        if needed and not self.actor_covers(tx, org_id, actor, needed):
+            raise PermissionDenied(f"{what}: the target holds permissions the caller does not hold")
+
     # ------------------------------------------------------------------ roles
     def create_role(self, org_id: str, name: str, permissions: list[str], *, sensitive: bool = False, actor: str) -> dict:
         check_str(name, "role name", max_len=64)
@@ -98,6 +166,8 @@ class AuthzRepo:
             return self._role(tx, org_id, rid)
 
     def _role(self, tx, org_id: str, ref: str) -> dict:
+        if not isinstance(ref, str):
+            raise ValidationError("role must be a role id or name")
         row = tx.one("SELECT * FROM roles WHERE org_id=? AND (id=? OR name_norm=?)", (org_id, ref, norm_name(ref)))
         if row is None:
             raise NotFound("role not found")
@@ -120,6 +190,7 @@ class AuthzRepo:
             sens = role["sensitive"] if sensitive is None else bool(sensitive)
             if role["sensitive"] and not sens or (role["sensitive"] and perms != role["permissions"]):
                 _need_approval(approved, f"changing sensitive role {role['name']}")
+            self.assert_may_grant(tx, org_id, actor, set(perms) - set(role["permissions"]), approved=approved, what=f"adding permissions to role {role['name']}")
             tx.execute("UPDATE roles SET permissions=?, sensitive=? WHERE id=?", (json.dumps(perms), int(sens), role["id"]))
             self._audit(tx, org_id, actor, "role.update", role["id"], {"permissions": perms, "sensitive": sens})
             self.core.changes.record(tx, org_id, [("role", role["id"])])
@@ -153,6 +224,11 @@ class AuthzRepo:
             role = self._role(tx, org_id, role_ref)
             if role["sensitive"] and effect == "allow":
                 _need_approval(approved, f"assigning sensitive role {role['name']}")
+            if effect == "allow":
+                self.assert_may_grant(tx, org_id, actor, role["permissions"], scope=scope, approved=approved, what=f"assigning role {role['name']}")
+            elif not isinstance(approved, ApprovalGrant):
+                # A deny overrides every allow, so denying a more privileged subject is a way to lock it out of administration.
+                self.assert_not_above(tx, org_id, actor, subject, what="denying a role to a subject that holds permissions the caller does not hold")
             aid = new_id("asg_")
             tx.execute(
                 "INSERT INTO role_assignments(id,org_id,subject,role_id,scope,effect,not_before,expires_at,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
@@ -169,6 +245,7 @@ class AuthzRepo:
             row = tx.one("SELECT * FROM role_assignments WHERE id=? AND org_id=?", (assignment_id, org_id))
             if row is None:
                 raise NotFound("assignment not found")
+            self.assert_not_above(tx, org_id, actor, row["subject"], what="revoking an assignment of a subject that holds permissions the caller does not hold")
             tx.execute("DELETE FROM role_assignments WHERE id=?", (assignment_id,))
             self._audit(tx, org_id, actor, "role.revoke", assignment_id, {"subject": row["subject"]})
             self.core.events.emit(tx, org_id, "privilege_change", detail={"subject": row["subject"], "revoked": assignment_id, "by": actor})

@@ -78,7 +78,10 @@ class _Handler(BaseHTTPRequestHandler):
 
     def handle_expect_100(self) -> bool:
         cl = self.headers.get("Content-Length", "0")
-        if not cl.isdigit() or int(cl) > self.server.app.core.settings.max_body_bytes:
+        if not (cl.isascii() and cl.isdigit()) or len(cl) > 10:
+            self._reject(400, "invalid_request", "bad Content-Length")
+            return False
+        if int(cl) > self.server.app.core.settings.max_body_bytes:
             self._reject(413, "payload_too_large", "request body too large")
             return False
         return super().handle_expect_100()
@@ -121,7 +124,7 @@ class _Handler(BaseHTTPRequestHandler):
         body = b""
         if "content-length" in headers:
             cl = headers["content-length"]
-            if not cl.isdigit() or len(cl) > 10:
+            if not (cl.isascii() and cl.isdigit()) or len(cl) > 10:
                 return self._reject(400, "invalid_request", "bad Content-Length")
             n = int(cl)
             if n > s.max_body_bytes:

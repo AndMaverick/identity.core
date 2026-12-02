@@ -167,7 +167,10 @@ class SessionService:
                 failure = "refresh_reuse"
             elif row["state"] != "active" or core.clock.now() >= row["expires_at"]:
                 failure = "expired_or_revoked"
-            elif client_id is not None and row["client_id"] != client_id:
+            # The binding is symmetric: a token issued to an OAuth client is refreshable only by that client, and a first-party
+            # token (client_id NULL) only through the first-party endpoint. Skipping the check when the caller names no client
+            # let a consented, scope-limited client token be exchanged for an unrestricted first-party one.
+            elif row["client_id"] != client_id:
                 failure = "client_mismatch"
             else:
                 sess = self.get_active(tx, row["session_id"])

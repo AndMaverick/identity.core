@@ -9,6 +9,7 @@ database file so the in-process decision cache can never miss an external change
 from __future__ import annotations
 
 import hashlib
+import os
 import sqlite3
 import threading
 from collections.abc import Callable, Iterator
@@ -23,6 +24,17 @@ try:  # POSIX only; see LIMITATIONS.md
     import fcntl
 except ImportError:  # pragma: no cover
     fcntl = None  # type: ignore[assignment]
+
+
+def create_private_file(path: str | Path, *, exclusive: bool = False) -> None:
+    """Create `path` with mode 0600 if it does not exist (SQLite then gives its -wal and -shm files the same mode).
+
+    The database, its journal and every backup hold all sealed secrets and keyed secret hashes; creating them with the
+    process umask (usually 0644) would leave them readable by other local users until somebody narrowed the mode. An
+    existing file is never touched. With `exclusive`, an existing file is an error (used for backups).
+    """
+    flags = os.O_WRONLY | os.O_CREAT | (os.O_EXCL if exclusive else 0)
+    os.close(os.open(path, flags, 0o600))
 
 
 class Tx:
@@ -64,6 +76,7 @@ class Database:
         self._lockfile: Any = None
         if not self.memory:
             self._acquire_file_lock()
+            create_private_file(self.path)
         self._conn = sqlite3.connect(self.path, isolation_level=None, check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
         self._conn.execute(f"PRAGMA busy_timeout={int(busy_timeout_ms)}")
@@ -169,6 +182,8 @@ class Database:
 
     def backup(self, dest: str | Path) -> None:
         """Online consistent backup using the SQLite backup API."""
+        if not Path(dest).exists():
+            create_private_file(dest)
         target = sqlite3.connect(str(dest))
         try:
             with self._lock:

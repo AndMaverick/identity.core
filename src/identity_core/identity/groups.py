@@ -109,6 +109,7 @@ class GroupService:
         core = self.core
         with core.db.tx() as tx:
             self._group(tx, org_id, gid)
+            core.authz_repo.assert_not_above(tx, org_id, actor, gid, what="adding a member to a group that carries more permissions than the caller holds")
             if member_id.startswith("grp_"):
                 kind = "group"
                 other = tx.one("SELECT org_id FROM groups WHERE id=?", (member_id,))
@@ -151,6 +152,8 @@ class GroupService:
                 raise NotFound("membership not found")
             if new_state not in MEMBER_TRANSITIONS.get(cur["state"], set()):
                 raise StateError(f"cannot move membership from {cur['state']} to {new_state}")
+            if new_state in ("active", "invited"):
+                core.authz_repo.assert_not_above(tx, org_id, actor, gid, what="restoring a member of a group that carries more permissions than the caller holds")
             tx.execute("UPDATE group_members SET state=?, updated_at=? WHERE group_id=? AND member_id=?", (new_state, core.clock.now(), gid, member_id))
             core.audit.record(tx, org_id, actor, f"group.member.{new_state}", gid, {"member": member_id, "from": cur["state"]})
             core.changes.record(tx, org_id, [("memberof", member_id)])

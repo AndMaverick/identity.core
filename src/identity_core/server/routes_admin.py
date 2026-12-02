@@ -381,7 +381,7 @@ def policies_analyze(ctx: Ctx) -> Any:
 def policies_get(ctx: Ctx) -> Any:
     ctx.require("org.policy.read")
     v = ctx.req.q1("version")
-    if v is not None and not v.isdigit():
+    if v is not None and not (v.isascii() and v.isdigit()):
         raise ValidationError("version must be an integer")
     return ctx.core.authz_repo.get_policy(ctx.org, ctx.params["name"], int(v) if v else None)
 
@@ -476,7 +476,7 @@ def sessions_kill(ctx: Ctx) -> Any:
 def audit_query(ctx: Ctx) -> Any:
     ctx.require("org.audit.read")
     after = ctx.req.q1("after") or "0"
-    if not after.isdigit():
+    if not (after.isascii() and after.isdigit()):
         raise ValidationError("after must be an integer")
     return _page(ctx.core.audit.query(ctx.org, after_seq=int(after), limit=ctx.limit(100, 1000), action_prefix=ctx.req.q1("action_prefix")))
 
@@ -578,6 +578,9 @@ def providers_register(ctx: Ctx) -> Any:
     b = dict(ctx.obj())
     name = ctx.field("name", str)
     del b["name"]
+    missing = {"issuer", "client_id", "redirect_uri", "authorization_endpoint", "token_endpoint"} - set(b)
+    if missing:
+        raise ValidationError(f"missing fields: {sorted(missing)}")
     return 201, ctx.core.federation.register_provider(ctx.org, name, actor=ctx.actor, **b)
 
 

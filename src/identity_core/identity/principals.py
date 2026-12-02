@@ -152,6 +152,7 @@ class PrincipalService:
             row = self.row(pid, tx)
             if row is None or row["org_id"] != org_id or row["kind"] != "service":
                 raise NotFound("service identity not found")
+            self.core.authz_repo.assert_not_above(tx, org_id, actor, pid, what="adding a secret to a service identity with more permissions than the caller holds")
             secret = self._add_secret(tx, pid, ttl)
             self.core.audit.record(tx, org_id, actor, "service.secret.add", pid, {"secret_id": secret.split(".")[0]})
             return secret
@@ -202,6 +203,10 @@ class PrincipalService:
             raise InvalidCredentials("invalid client credentials")
         return public(principal)
 
+    def _cancel_recovery(self, tx, pid: str) -> None:
+        """Invalidate every outstanding recovery or invitation token of an account."""
+        tx.execute("UPDATE recovery_requests SET used_at=? WHERE principal_id=? AND used_at IS NULL", (self.core.clock.now(), pid))
+
     # ------------------------------------------------------------------ passwords
     def set_password(self, org_id: str, pid: str, new_password: str, *, actor: str, revoke_sessions: bool = True, tx=None) -> None:
         row = self.row(pid, tx)
@@ -217,6 +222,7 @@ class PrincipalService:
                 raise StateError("account is deleted")
             t.execute("UPDATE principals SET password_hash=?, password_updated_at=?, updated_at=? WHERE id=?",
                       (new_hash, self.core.clock.now(), self.core.clock.now(), pid))
+            self._cancel_recovery(t, pid)  # a reset token requested before the owner chose a new password must not undo that choice
             if revoke_sessions:
                 self.core.sessions.revoke_principal_sessions(t, pid, "password_changed")
                 t.execute("UPDATE principals SET token_epoch=token_epoch+1 WHERE id=?", (pid,))
@@ -267,6 +273,8 @@ class PrincipalService:
                 raise NotFound("principal not found")
             if new_state not in TRANSITIONS[row["state"]]:
                 raise StateError(f"cannot move account from {row['state']} to {new_state}")
+            if new_state != "active":
+                core.authz_repo.assert_not_above(t, org_id, actor, pid, what="suspending, locking or disabling an account that holds permissions the caller does not hold")
             if new_state == "active" and row["kind"] == "user" and row["password_hash"] is None \
                     and not t.one("SELECT 1 FROM federation_links WHERE principal_id=?", (pid,)):
                 raise StateError("a user without a credential cannot be activated; issue an invitation")
@@ -310,6 +318,10 @@ class PrincipalService:
                 check_str(display_name, "display_name", max_len=200, min_len=0)
             if email is not None:
                 check_str(email, "email", max_len=254)
+            if email is not None and email != row["email"]:
+                # The e-mail address is where recovery and invitation tokens are delivered: whoever controls it controls the account.
+                self.core.authz_repo.assert_not_above(tx, org_id, actor, pid, what="changing the e-mail address of an account")
+                self._cancel_recovery(tx, pid)
             tx.execute(
                 "UPDATE principals SET display_name=?, email=?, attrs=?, updated_at=? WHERE id=?",
                 (row["display_name"] if display_name is None else display_name, row["email"] if email is None else email,

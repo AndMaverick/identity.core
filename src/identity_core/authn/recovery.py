@@ -86,12 +86,12 @@ class RecoveryService:
                     "SELECT * FROM principals WHERE org_id=? AND kind='user' AND (username_norm=? OR lower(email)=?)",
                     (org["id"], ident, ident),
                 )
-            if prow is None or prow["state"] not in ("active", "locked", "suspended") or not core.orgs.is_operational(prow["org_id"], tx):
+            if prow is None or prow["state"] != "active" or not core.orgs.is_operational(prow["org_id"], tx):
                 core.vault.mac("recovery", "equalise-work")
                 return None
             active = tx.agg("SELECT COUNT(*) AS n FROM recovery_requests WHERE principal_id=? AND used_at IS NULL AND expires_at>?",
                             (prow["id"], core.clock.now()))["n"]
-            if active >= MAX_ACTIVE_REQUESTS or prow["state"] == "suspended":
+            if active >= MAX_ACTIVE_REQUESTS:
                 return None
             self._issue(tx, prow, core.settings.recovery_ttl, ip, "account_recovery")
             core.audit.record(tx, prow["org_id"], "anonymous", "recovery.request", prow["id"], {"ip": ip})
@@ -143,11 +143,10 @@ class RecoveryService:
                         core.sessions.revoke_principal_sessions(tx, cur["id"], "recovery")
                         tx.execute("UPDATE principals SET token_epoch=token_epoch+1 WHERE id=?", (cur["id"],))
                         tx.execute("DELETE FROM login_throttle WHERE key_mac=?", (core.throttle.key("login", cur["org_id"], cur["username_norm"]),))
-                        if cur["state"] in ("pending", "locked", "suspended"):
-                            # Recovery proves mailbox control only. It activates invited accounts and clears
-                            # lockouts; an administrative suspension is not lifted by the user.
-                            if cur["state"] != "suspended":
-                                core.principals.transition(cur["org_id"], cur["id"], "active", actor="recovery", reason="recovery", tx=tx)
+                        if cur["state"] == "pending":
+                            # Recovery proves mailbox control only. It activates an invited account; an administrative
+                            # suspension or lock is a decision about the account and is never lifted by its user.
+                            core.principals.transition(cur["org_id"], cur["id"], "active", actor="recovery", reason="recovery", tx=tx)
                         core.audit.record(tx, cur["org_id"], "recovery", "recovery.complete", cur["id"], {"ip": ip})
                         core.events.emit(tx, cur["org_id"], "recovery_completed", principal_id=cur["id"], ip=ip)
                         core.changes.record(tx, cur["org_id"], [("principal", cur["id"])])
