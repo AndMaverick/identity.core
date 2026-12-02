@@ -2,6 +2,22 @@
 
 All dates are the dates of the commits in this repository's history (`git log`). Nothing has been released or deployed; `0.1.0` is the version in `pyproject.toml`.
 
+## Round 4 (independent security review)
+
+Fixed (details and evidence: docs/REVIEW.md)
+- Client refresh tokens could be replayed at the first-party refresh endpoint (client binding was only checked when a client id was passed).
+- Privilege ceiling for identity actors: role creation and edit, role assignment, deny and revoke, group membership and nesting, e-mail and secret changes, and state changes can no longer reach subjects with administrative permissions the actor does not hold.
+- `org` is a reserved ReBAC namespace.
+- Recovery issues tokens only for active accounts, activates only pending ones, and is cancelled by a password or e-mail change.
+- Database, WAL and backup files are created private.
+- Malformed input (non-ASCII digits in Content-Length, unknown min_severity, wrongly typed bodies and provider fields) returns client errors, not 500.
+
+Changed
+- `tools/check_hygiene.sh` keeps its denylist ROT13-encoded, scans NUL-safe file lists and fails if it scans nothing.
+
+Added
+- `tests/test_review_round4.py` (43 tests), `tests/test_hygiene.py` (26 tests), `docs/REVIEW.md`.
+
 ## Round 3 (completion): measurement, hardening, documentation
 
 Fixed

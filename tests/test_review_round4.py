@@ -7,7 +7,6 @@ They are written as attacks: an actor with a deliberately limited role tries to 
 from __future__ import annotations
 
 import io
-import json
 import os
 import socket
 import stat
@@ -295,7 +294,6 @@ def test_r4_08_non_ascii_digits_in_content_length_are_a_400(value):
 # R4-09 (medium): the database, its WAL and the backup were created with the process umask (typically 0644) although they
 # hold every sealed secret and keyed secret hash; backups were only narrowed after being written.
 def test_r4_09_database_and_backup_files_are_created_private(tmp_path):
-    from identity_core.cli import main
 
     old = os.umask(0)
     try:

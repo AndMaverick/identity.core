@@ -86,6 +86,10 @@ Round 3:
 12. Every HTTP response on a keep-alive connection was delayed about 44 ms by Nagle's algorithm interacting with delayed ACK (found by the benchmark; fixed with `TCP_NODELAY`, regression test).
 13. Latent `None` dereferences on rows assumed present and `assert` statements used as runtime checks (which vanish under `python -O`) were replaced by explicit checks or typed accessors; 98 type suppressions were removed by a typed request context. These were found by mypy and bandit; no exploit path was demonstrated for them.
 
+Round 4 (independent review, docs/REVIEW.md, commit 5bf5705): 12 defects, 6 high, 3 medium, 3 low, all fixed with regression tests.
+14. R4-01 client refresh token replay at the first-party endpoint. 15. R4-02, R4-04, R4-05, R4-12 administrative privilege escalation and lockout through role, e-mail, secret, group and state changes (privilege ceiling). 16. R4-03 ReBAC namespace `org`. 17. R4-06, R4-07 recovery lifting a lock and surviving a password or e-mail change. 18. R4-09 database and backup file permissions. 19. R4-08, R4-10, R4-11 malformed input producing 5xx or a dropped connection.
+After round 4: 1,834 tests passed and 2 skipped, coverage 94 percent combined, source 10,169 lines, tests 8,897 lines in 32 files; ruff, mypy, bandit clean; pip-audit no known vulnerabilities. Benchmarks not rerun (hot paths unchanged).
+
 Round 3 verification of OAuth lifecycle, SCIM over HTTP, organization hierarchy, cross-tenant access and the simulate operations (43 new tests across those areas) **found no new authentication, authorization or tenant-isolation defect.** That is a statement about what those tests could reach, not proof of absence.
 
 ## 8. Security verification performed

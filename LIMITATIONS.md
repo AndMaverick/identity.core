@@ -1,5 +1,7 @@
 # Known limitations and remaining work
 
+Round 4: the privilege ceiling (docs/REVIEW.md) protects subjects holding administrative permissions (`*`, `org.*`); a holder of a narrower application permission can still delegate it, by design. Benchmarks and the quick start were not rerun after round 4.
+
 Stated plainly so a reviewer does not have to find them. Items are grouped by what they affect.
 
 ## Not verified (unmeasured or untested)

@@ -1,6 +1,6 @@
 # Security model
 
-Status: newly developed software, no production use, **no independent security review and no external penetration test has been performed.** Everything under "Verification" was done by the developers with the tools named. Treat the claims below as claims backed by those tests, not as assurance.
+Status: newly developed software, no production use, **an independent security review has been performed (docs/REVIEW.md, round 4); no external penetration test has.** Everything under "Verification" was done by the developers with the tools named. Treat the claims below as claims backed by those tests, not as assurance.
 
 ## 1. What is protected
 
@@ -47,7 +47,7 @@ Assumed trusted: the host operating system and the users who can read the proces
 | SSRF via federation endpoints | Resolve once, refuse private/loopback/link-local/reserved/multicast (incl. IPv4-mapped IPv6), connect to the checked address, no redirects, size cap, JSON only | `tests/test_federation.py` |
 | Account takeover through federation linking | Linking by email only when explicitly enabled, email asserted verified, domain allowlisted; JIT provisioning off by default | `tests/test_federation.py` |
 | Cross-tenant access | Organization is part of every request and every query; the subject must belong to the request's organization; path organization must equal the caller's (else 404); tokens carry `org` and are checked against the principal's row; OAuth clients and SCIM credentials are organization-bound; every foreign-id probe returns not found | `tests/test_api_matrix.py` (793 generated cases over 10 actors), `tests/test_authz_engine.py`, `tests/test_scim_http.py`, `tests/test_oauth_lifecycle.py` |
-| Privilege escalation via administration | Every tenant route requires a named permission checked by the same engine; sensitive operations need a second, different approver; self-approval refused; approvals expire; a payload is frozen after request | `tests/test_approvals.py`, `tests/test_api.py` |
+| Privilege escalation via administration | Every tenant route requires a named permission checked by the same engine; sensitive operations need a second, different approver; self-approval refused; a privilege ceiling stops identity actors from granting, denying, revoking, joining or taking over credentials of subjects holding administrative permissions they lack; approvals expire; a payload is frozen after request | `tests/test_approvals.py`, `tests/test_api.py` |
 | Policy injection / expression abuse | Conditions are parsed by a small non-`eval` language: no host attribute access, no arithmetic, no regex, size and depth bounded; subject attributes cannot overwrite built-in fields (`id`, `kind`, `org`) | `tests/test_expr.py`, `tests/test_authz_engine.py` (spoofing test), `tests/test_fuzz.py` |
 | Stale cached authorization | Precise synchronous invalidation, consistency tokens, "snapshot before read" ordering, time-bounded entries expire on schedule | `tests/test_authz_cache.py` (randomized equivalence, churn) |
 | SQL injection | Every value is a bound parameter. The 5 f-string SQL sites interpolate only constant fragments, allowlisted column names or placeholder lists, and each carries an inline justification (`noqa: S608`, `nosec B608`) | bandit, ruff `S608`, `tests/test_fuzz.py` (SCIM filters) |
