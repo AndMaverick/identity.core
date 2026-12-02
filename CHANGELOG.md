@@ -2,6 +2,11 @@
 
 All dates are the dates of the commits in this repository's history (`git log`). Nothing has been released or deployed; `0.1.0` is the version in `pyproject.toml`.
 
+## Round 5 (history index, upgrade check)
+
+Added
+- `docs/EVOLUTION.md`, `tests/test_upgrade_from_history.py` and `tests/support/upgrade_phase.py` (database created by commit `2a813c1` opened by the current code). No application code changed.
+
 ## Round 4 (independent security review)
 
 Fixed (details and evidence: docs/REVIEW.md)

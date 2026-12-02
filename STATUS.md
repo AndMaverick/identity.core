@@ -10,6 +10,12 @@ State after the round 4 independent security review (docs/REVIEW.md). Newly deve
 - ruff and mypy: clean. bandit: 0 findings with the 15 individually justified suppressions honoured. pip-audit: no known vulnerabilities in the locked set at the time of the run (needs network; not re-run offline).
 - Benchmarks (2 CPU shared machine, production Argon2id parameters, load average 3.4 to 7.7): login about 315 ms, token verify 0.12 ms, authorization 0.14 ms uncached and 0.004 ms cached, HTTP round trip 0.17 to 0.5 ms. See BENCHMARKS.md for conditions.
 
+## Evolution and upgrade check (Round 5 pass)
+- [docs/EVOLUTION.md](docs/EVOLUTION.md): defect and correction index with commits and tests, architectural changes from `git log`, distinctive subsystems, open challenges, reproduction commands.
+- New test `tests/test_upgrade_from_history.py` (with `tests/support/upgrade_phase.py`): data written by commit `2a813c1` (schema 3) opens with the current code (schema 4); logins, refresh, audit chain and authorization still work; R4-01 reproduced on the old code and refused on the current one. 1 passed in 2.3 s. Collected tests: 1,837 (the full suite was not rerun in this pass).
+- `pip-audit -r requirements.lock --no-deps --disable-pip`: no known vulnerabilities found (one run).
+- Targeted run after the documents were written: test_docs, test_hygiene and test_upgrade_from_history, 32 passed; hygiene gate ok.
+
 ## Delivered
 Application and tests as in earlier rounds, plus: README, ARCHITECTURE (diagrams), PROTOCOLS, DATA_MODEL, API (generated, checked by a test), OPERATIONS, DEPLOYMENT, TROUBLESHOOTING, DEVELOPMENT, QUICKSTART, TESTING, BENCHMARKS, SECURITY (threat model), LIMITATIONS, CHANGELOG, NOTICE, 10 ADRs (retrospective), DOSSIER, Dockerfile, compose, systemd unit, CI workflow, lockfiles, CycloneDX SBOM with licences, `tools/measure.py`, `tools/gen_api_doc.py`, `tools/gen_sbom.py`, `bench/`.
 

@@ -125,3 +125,7 @@ This software was developed for and is owned by AndMaverick LLC, in three rounds
 | 3 | `28df048`, `8c47d8e`, `876f0c5`, `4dfcaaf`, `79e93d7`, `f392358`, then the final commit | Static-analysis closure, typed context, SCIM/hierarchy/lifecycle tests, benchmarks and the keep-alive fix, packaging, documentation set, ADRs (written retrospectively and marked so), this dossier |
 
 `git log` is the authoritative record; the hashes above are from it.
+
+## 13. Evolution index and upgrade verification
+
+[docs/EVOLUTION.md](docs/EVOLUTION.md) indexes the documented defects with their fixing commits, source files and regression tests, lists the design changes visible in `git log`, the subsystems that combine several concerns, the open engineering problems kept on purpose, and the reproduction commands. Two items from the final pass of Round 5 are recorded there with their results: a database written by the code of commit `2a813c1` (schema version 3) was opened by the current code (schema version 4) and kept working, and the Round IV refresh-token replay (R4-01) was reproduced on that old code and refused on the same data by the current code (`tests/test_upgrade_from_history.py`, 1 test, passed). `pip-audit` on `requirements.lock` was run once more: no known vulnerabilities found. The full suite, coverage and benchmarks were not rerun.

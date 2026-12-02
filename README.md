@@ -42,6 +42,7 @@ Full walkthrough: [docs/QUICKSTART.md](docs/QUICKSTART.md).
 | [docs/adr/](docs/adr/README.md) | Architecture decision records |
 | [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md), `sbom.cdx.json` | Dependency licences, CycloneDX software bill of materials |
 | [DOSSIER.md](DOSSIER.md) | Technical dossier: measurements, history, defects found, verification performed |
+| [docs/EVOLUTION.md](docs/EVOLUTION.md) | Defect and correction index with commits and tests, design changes, open problems, reproduction |
 | [CHANGELOG.md](CHANGELOG.md), [STATUS.md](STATUS.md) | History and current state |
 
 ## Verify it yourself
