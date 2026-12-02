@@ -4,6 +4,7 @@ State after the round 4 independent security review (docs/REVIEW.md). Newly deve
 
 ## Measured
 - Source: 52 files, 10,035 lines (8,414 code lines), 115 classes, 733 functions under `src/`. Tests: 30 files, 8,395 lines (6,663 code lines), 20 classes, 741 functions. `python tools/measure.py`.
+- Final acceptance run (2026-12-02): full suite 1,835 passed, 0 failed, 2 skipped (deliberate), 51.29 s, load average 1.08 at start and 0.99 at end (2 shared CPUs; a first identical run was not recorded because the default `-qq` option hid its summary). Benchmark rerun recorded in `docs/BENCHMARKS.md` (`bench/results_run3.json`).
 - Round 4 run: 1,834 passed, 2 skipped, 136 s, coverage 94 percent combined, ruff, mypy and bandit clean; source 10,169 lines, tests 8,897 lines in 32 files (`tools/measure.py`). The Round 3 figures below are kept for history.
 - Tests: 1,767 collected (Round 3). Final full run (no coverage, default fuzz budget of 150 examples per property, after all documents existed): 1,765 passed, 2 skipped (deliberate), 61 s. The coverage run, made before the last two documents existed, deselected the 2 document-link tests: 1,763 passed, 70 s. Fuzz run at 5,000 examples per property: 16 of 16 passed, 97.66 s (once).
 - Coverage: statements 95.60 percent, branches 89.22 percent, combined 93.98 percent.

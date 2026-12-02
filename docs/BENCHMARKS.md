@@ -130,3 +130,20 @@ python bench/bench_identity.py --quick          # smoke test only (a few seconds
 ```
 
 The script builds its own temporary database and removes it afterwards. It prints request log lines while the HTTP sections run; redirect stdout if you do not want them.
+
+## Final acceptance rerun (2026-12-02)
+
+Command: `python bench/bench_identity.py --out bench/results_run3.json` (full mode, commit `8d5d625`, same 2 vCPU shared machine). Load average (1 minute): 1.90 at start, 4.11 at end (another job was running tests at the same time). Result file: `bench/results_run3.json`. Not rendered into the tables above.
+
+| What | Run 3 | Runs 1 and 2 (above) |
+|---|---|---|
+| Argon2id verify, p50 | 168 ms | 260 ms, 361 ms |
+| Full login in process, p50 | 152 ms | 315 ms, 322 ms |
+| Token verification, p50 | 0.166 ms (5,452 per second) | 0.119 ms (about 4,000 to 4,600 per second) |
+| Authorization, RBAC via group, uncached, p50 | 0.212 ms | about 0.14 ms |
+| Authorization, cache hit, p50 | 0.005 ms (171,608 per second) | 0.004 ms (over 110,000 per second) |
+| 500-statement policy, uncached, p50 | 1.79 ms | about 1.5 ms |
+| HTTP `GET /healthz`, 1 connection, p50 | 0.388 ms | 0.17 to 0.20 ms |
+| HTTP `GET /v1/me`, 1 connection, p50 | 0.607 ms | 0.46 to 0.59 ms |
+
+Zero non-200 responses in the HTTP sections. Agreement: same order of magnitude everywhere. The password and login figures are lower than in runs 1 and 2 and the HTTP and in-process authorization figures are somewhat higher. Given the different load in each run (3.4 to 7.7 before, 1.9 to 4.1 now) this single run does not support a claim of regression or improvement.
