@@ -114,7 +114,7 @@ Full list in [LIMITATIONS.md](LIMITATIONS.md). The ones that matter most:
 
 ## 11. Development provenance
 
-This software was written by automated engineering agents working under the direction of the repository owner, in three rounds, with the owner's mandate documents (`MANDATE.md`, `ROUND3.md`) as the instructions. All commits are authored as AndMaverick and carry the commit date 2026-12-01. There is no earlier history, no prior release, no deployment and no customer or user. Third-party code is limited to the dependencies in section 9. No history was rewritten.
+This software was developed for and is owned by AndMaverick LLC, in three rounds. All commits are authored as AndMaverick and carry the commit date 2026-12-01. There is no earlier history, no prior release, no deployment and no customer or user. Third-party code is limited to the dependencies in section 9. No history was rewritten.
 
 ## 12. Engineering history (git log, all authored by AndMaverick)
 
